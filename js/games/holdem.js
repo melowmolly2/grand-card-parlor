@@ -3,7 +3,7 @@ import {
   makeDeck, cardName, renderCard, evalPoker5
 } from '../core/cards.js';
 import {
-  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics
+  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -412,27 +412,22 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-${bots.length <= 3 ? bots.length : 4} gap-2">
-          ${bots.map(b => `
-            <div class="bg-slate-950/55 border ${state.turn === b.idx && state.street !== 'showdown' ? 'border-amber-400' : b.folded ? 'border-slate-800 opacity-45' : 'border-emerald-500/20'} rounded-xl p-2 flex flex-col items-center gap-1 text-center">
-              <div class="text-[11px] font-bold text-slate-200 flex items-center gap-1">
-                <span>${b.name}</span>
-                ${state.button === b.idx ? '<span class="px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black">D</span>' : ''}
-              </div>
-              <div class="text-[10px] text-emerald-300">$${b.stack} ${b.lastAction ? `· <span class="text-amber-300">${b.lastAction}</span>` : ''}</div>
-              <div class="flex gap-1">
-                ${b.hand.map(c => renderCard(c, { small: true, faceDown: state.street !== 'showdown' || b.folded })).join('')}
-              </div>
+        ${renderOvalTable({
+          seats: bots.map(b => ({
+            name: b.name,
+            badge: state.button === b.idx ? '<span class="px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black">D</span>' : '',
+            sub: `<span class="text-emerald-300">$${b.stack}</span>${b.lastAction ? ` · <span class="text-amber-300">${b.lastAction}</span>` : ''}`,
+            extra: b.hand.length ? `<div class="flex justify-center gap-1 mt-1">${b.hand.map(c => renderCard(c, { small: true, faceDown: state.street !== 'showdown' || b.folded })).join('')}</div>` : '',
+            active: state.turn === b.idx && state.street !== 'showdown',
+            dim: b.folded
+          })),
+          centerHtml: `
+            <div class="px-3 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/40 text-xs">POT <strong class="text-amber-300">$${state.pot}</strong> · <span class="text-slate-300 uppercase text-[10px]">${state.street}</span></div>
+            <div class="flex flex-wrap justify-center gap-1.5 min-h-[90px] items-center">
+              ${state.board.map(c => renderCard(c)).join('') || '<span class="text-xs text-emerald-200/60 italic">Waiting for Flop...</span>'}
             </div>
-          `).join('')}
-        </div>
-
-        <div class="flex flex-col items-center gap-1.5 py-3 bg-slate-950/35 border border-emerald-500/20 rounded-2xl">
-          <div class="text-[11px] text-amber-300 uppercase font-semibold tracking-wider">Community Board · ${state.street.toUpperCase()}</div>
-          <div class="flex flex-wrap justify-center gap-1.5 min-h-[90px] items-center">
-            ${state.board.map(c => renderCard(c)).join('') || '<span class="text-xs text-slate-500 italic">Waiting for Flop...</span>'}
-          </div>
-        </div>
+          `
+        })}
 
         <div class="flex flex-col items-center gap-2.5">
           <div class="text-xs text-slate-200 font-semibold flex items-center gap-2">

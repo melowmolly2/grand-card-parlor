@@ -5,7 +5,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -194,25 +194,30 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-${Math.min(5, botSeats.length)} gap-2 text-center text-xs">
-          ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${NAMES[s]}</div><div class="text-slate-400">${(state.hands[s] || []).length} cards</div></div>`).join('')}
-        </div>
-
-        <div class="flex flex-wrap items-center justify-center gap-6 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
-          <div class="flex flex-col items-center gap-1">
-            <span class="text-[10px] text-slate-400 uppercase font-semibold">Stock (${state.stock.length})</span>
-            <div data-action="${state.phase === 'play' && state.turn === 0 ? 'c8-draw' : ''}" class="playing-card card-sm card-back ${state.phase === 'play' && state.turn === 0 ? 'card-playable' : ''}"></div>
-          </div>
-          <div class="flex flex-col items-center gap-1">
-            <span class="text-[10px] text-amber-300 uppercase font-semibold">Suit: ${SUIT_SYM[state.activeSuit]}</span>
-            ${top ? renderCard(top, { small: true }) : '<div class="text-xs text-slate-500">—</div>'}
-          </div>
-          ${state.phase === 'pickSuit' ? `
-            <div class="flex gap-1.5">
-              ${SUITS.map(su => `<button data-action="c8-suit-${su}" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/40 text-lg ${su === 'H' || su === 'D' ? 'text-rose-400' : 'text-white'}">${SUIT_SYM[su]}</button>`).join('')}
+        ${renderOvalTable({
+          seats: botSeats.map(s => ({
+            name: NAMES[s],
+            sub: `${(state.hands[s] || []).length} cards`,
+            active: state.turn === s && state.phase === 'play'
+          })),
+          centerHtml: `
+            <div class="flex flex-wrap items-center justify-center gap-6">
+              <div class="flex flex-col items-center gap-1">
+                <span class="text-[10px] text-slate-300 uppercase font-semibold">Stock (${state.stock.length})</span>
+                <div data-action="${state.phase === 'play' && state.turn === 0 ? 'c8-draw' : ''}" class="playing-card card-sm card-back ${state.phase === 'play' && state.turn === 0 ? 'card-playable' : ''}"></div>
+              </div>
+              <div class="flex flex-col items-center gap-1">
+                <span class="text-[10px] text-amber-300 uppercase font-semibold">Suit: ${SUIT_SYM[state.activeSuit]}</span>
+                ${top ? renderCard(top, { small: true }) : '<div class="text-xs text-slate-400">—</div>'}
+              </div>
+              ${state.phase === 'pickSuit' ? `
+                <div class="flex gap-1.5">
+                  ${SUITS.map(su => `<button data-action="c8-suit-${su}" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/40 text-lg ${su === 'H' || su === 'D' ? 'text-rose-400' : 'text-white'}">${SUIT_SYM[su]}</button>`).join('')}
+                </div>
+              ` : ''}
             </div>
-          ` : ''}
-        </div>
+          `
+        })}
 
         <div>
           <div class="text-xs text-slate-300 mb-2 font-semibold">Your Hand (${(state.hands[0] || []).length})</div>

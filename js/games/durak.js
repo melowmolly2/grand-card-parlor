@@ -4,7 +4,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -280,7 +280,6 @@ export const engine = (() => {
     const myDef = state.phase === 'defend' && state.defender === 0;
     const legal = new Set(myAtk ? legalAttacks(0) : myDef ? legalDefenses(0) : []);
     const seatPills = [2, 3, 4, 6].map(n => `<button data-action="du-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
-    const botGrid = state.playerCount - 1 <= 3 ? `grid-cols-${Math.max(1, state.playerCount - 1)}` : 'grid-cols-2 sm:grid-cols-3';
 
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
@@ -293,25 +292,24 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid ${botGrid} gap-2 text-center text-xs">
-          ${Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1).map(s => `
-            <div class="bg-slate-950/50 border ${state.attacker === s || state.defender === s ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2">
-              <div class="font-bold text-slate-200">${SEATS[s]} ${state.attacker === s ? '⚔️' : state.defender === s ? '🛡️' : ''}</div>
-              <div class="text-slate-400">${(state.hands[s] || []).length} cards</div>
+        ${renderOvalTable({
+          seats: Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1).map(s => ({
+            name: SEATS[s],
+            badge: state.attacker === s ? '<span>⚔️</span>' : state.defender === s ? '<span>🛡️</span>' : '',
+            sub: `${(state.hands[s] || []).length} cards`,
+            active: state.attacker === s || state.defender === s
+          })),
+          centerHtml: `
+            <div class="flex flex-wrap justify-center gap-3">
+              ${state.table.map(p => `<div class="flex flex-col items-center gap-1 bg-slate-950/60 border border-emerald-500/20 rounded-xl p-2">${renderCard(p.atk, { small: true })}${p.def ? `<div class="-mt-6 ml-3">${renderCard(p.def, { small: true })}</div>` : '<span class="text-[10px] text-amber-300 font-bold">OPEN</span>'}</div>`).join('') || '<div class="text-xs text-emerald-200/70 italic py-4">Table clear</div>'}
             </div>
-          `).join('')}
-        </div>
-
-        <div class="flex flex-col items-center justify-center gap-3 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
-          <div class="flex flex-wrap justify-center gap-3">
-            ${state.table.map(p => `<div class="flex flex-col items-center gap-1 bg-slate-950/60 border border-emerald-500/20 rounded-xl p-2">${renderCard(p.atk, { small: true })}${p.def ? `<div class="-mt-6 ml-3">${renderCard(p.def, { small: true })}</div>` : '<span class="text-[10px] text-amber-300 font-bold">OPEN</span>'}</div>`).join('') || '<div class="text-xs text-slate-400 italic py-4">Table clear</div>'}
-          </div>
-          <div class="flex flex-wrap justify-center gap-2">
-            ${state.phase === 'idle' || state.phase === 'done' ? `<button data-action="du-new" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">New Match</button>` : ''}
-            ${myAtk && state.table.length > 0 ? `<button data-action="du-bito" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Bito (Done)</button>` : ''}
-            ${myDef ? `<button data-action="du-take" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Take Pile</button>` : ''}
-          </div>
-        </div>
+            <div class="flex flex-wrap justify-center gap-2 mt-1">
+              ${state.phase === 'idle' || state.phase === 'done' ? `<button data-action="du-new" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">New Match</button>` : ''}
+              ${myAtk && state.table.length > 0 ? `<button data-action="du-bito" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Bito (Done)</button>` : ''}
+              ${myDef ? `<button data-action="du-take" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Take Pile</button>` : ''}
+            </div>
+          `
+        })}
 
         <div>
           <div class="text-xs text-slate-300 mb-2 font-semibold">Your Hand (${(state.hands[0] || []).length})</div>

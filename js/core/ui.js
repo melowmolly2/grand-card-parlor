@@ -140,6 +140,47 @@ export function renderBrainLog() {
   el.innerHTML = brainLogs.map(l => `<div class="bg-slate-950/70 border border-slate-800/80 rounded px-2 py-1 leading-snug">${l}</div>`).join('');
 }
 
+export function renderOvalTable({ seats = [], centerHtml = '' }) {
+  const LAYOUTS = {
+    1: [[50, 4]],
+    2: [[20, 12], [80, 12]],
+    3: [[4, 52], [50, 4], [96, 52]],
+    4: [[5, 58], [26, 7], [74, 7], [95, 58]],
+    5: [[4, 60], [17, 13], [50, 3], [83, 13], [96, 60]],
+    6: [[4, 64], [12, 18], [37, 4], [63, 4], [88, 18], [96, 64]],
+    7: [[4, 68], [9, 24], [29, 5], [50, 2], [71, 5], [91, 24], [96, 68]]
+  };
+  const coords = LAYOUTS[seats.length] || seats.map((_, i) => {
+    const angle = Math.PI + (Math.PI * (i + 1)) / (seats.length + 1);
+    return [50 + 46 * Math.cos(angle), 52 + 46 * Math.sin(angle)];
+  });
+
+  const seatNodes = seats.map((s, i) => {
+    const [x, y] = coords[i] || [50, 5];
+    const cls = ['oval-seat'];
+    if (s.active) cls.push('oval-seat-active');
+    if (s.dim) cls.push('oval-seat-dim');
+    return `
+      <div class="${cls.join(' ')}" style="--sx:${x}%;--sy:${y}%;">
+        <div class="text-[11px] font-bold text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap">
+          <span>${s.name}</span>${s.badge || ''}
+        </div>
+        ${s.sub ? `<div class="text-[10px] text-slate-300 leading-tight mt-0.5">${s.sub}</div>` : ''}
+        ${s.extra || ''}
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="oval-stage">
+      <div class="oval-seats-layer">${seatNodes}</div>
+      <div class="oval-felt">
+        <div class="oval-center">${centerHtml}</div>
+      </div>
+    </div>
+  `;
+}
+
 export function renderStats() {
   const el = document.getElementById('stats-grid');
   if (!el) return;

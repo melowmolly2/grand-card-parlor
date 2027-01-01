@@ -1,7 +1,7 @@
 import { Sound } from '../core/sound.js';
 import { makeDeck, renderCard } from '../core/cards.js';
 import {
-  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics
+  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -212,7 +212,6 @@ export const engine = (() => {
   function render() {
     const pe = state.player.length ? evalLieng(state.player) : null;
     const seatPills = [2, 3, 4, 6, 8].map(n => `<button data-action="lg-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
-    const botGrid = state.bots.length <= 3 ? `grid-cols-1 sm:grid-cols-${Math.max(1, state.bots.length)}` : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4';
 
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
@@ -225,14 +224,18 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid ${botGrid} gap-2.5">
-          ${state.bots.map(b => `
-            <div class="bg-slate-950/45 border ${b.folded ? 'border-slate-800 opacity-50' : 'border-emerald-500/25'} rounded-xl p-2.5 flex flex-col items-center gap-1.5">
-              <div class="text-xs font-bold text-slate-200">${b.name} · <span class="text-amber-300">${state.phase === 'done' && !b.folded ? evalLieng(b.cards).name : b.action}</span></div>
-              <div class="flex gap-1">${b.cards.map(c => renderCard(c, { small: true, faceDown: state.phase === 'act' || b.folded })).join('')}</div>
-            </div>
-          `).join('') || '<div class="text-xs text-slate-500 italic text-center py-6">Click Deal Liêng to start</div>'}
-        </div>
+        ${renderOvalTable({
+          seats: state.bots.map(b => ({
+            name: b.name,
+            sub: `<span class="text-amber-300">${state.phase === 'done' && !b.folded ? evalLieng(b.cards).name : b.action}</span>`,
+            extra: `<div class="flex justify-center gap-0.5 mt-1">${b.cards.map(c => renderCard(c, { small: true, faceDown: state.phase === 'act' || b.folded })).join('')}</div>`,
+            dim: b.folded
+          })),
+          centerHtml: `
+            <div class="px-4 py-1.5 rounded-full bg-slate-950/75 border border-amber-400/40 text-sm font-bold text-amber-300">POT $${state.pot}</div>
+            <div class="text-xs text-emerald-100/80">${state.bots.length ? `${state.playerCount}P Liêng · $20 Ante` : 'Click Deal Liêng to start'}</div>
+          `
+        })}
 
         <div class="flex flex-col items-center gap-3">
           <div class="text-xs text-slate-200 font-semibold">Your Hand — ${pe ? pe.name : '—'}</div>

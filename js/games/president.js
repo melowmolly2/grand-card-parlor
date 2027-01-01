@@ -4,7 +4,7 @@ import {
 } from '../core/cards.js';
 import {
   recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -207,7 +207,6 @@ export const engine = (() => {
   function render() {
     const seatPills = [2, 3, 4, 6].map(n => `<button data-action="pr-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
     const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
-    const botGrid = botSeats.length <= 3 ? `grid-cols-${botSeats.length}` : 'grid-cols-2 sm:grid-cols-3';
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -219,22 +218,26 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid ${botGrid} gap-2 text-center text-xs">
-          ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="text-slate-400">${(state.hands[s] || []).length} cards ${state.passed.has(s) ? '· Passed' : ''}</div></div>`).join('')}
-        </div>
-
-        <div class="flex flex-col items-center justify-center gap-3 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
-          ${state.lastPlay
-            ? `<div class="text-[11px] text-amber-300 font-semibold">${SEATS[state.lastPlay.seat]} played ${state.lastPlay.count}× ${RANK_LABEL[state.lastPlay.rank]}</div>
-               <div class="flex gap-1.5">${state.lastPlay.cards.map(c => renderCard(c, { small: true })).join('')}</div>`
-            : '<div class="text-xs text-slate-400 italic py-4">Fresh Lead — Play 1 to 4 of any rank</div>'}
-          ${state.phase === 'play' && state.turn === 0 ? `
-            <div class="flex gap-2">
-              <button data-action="pr-play" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Play Selected (${state.selected.size})</button>
-              ${state.lastPlay ? `<button data-action="pr-pass" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Pass</button>` : ''}
-            </div>
-          ` : ''}
-        </div>
+        ${renderOvalTable({
+          seats: botSeats.map(s => ({
+            name: SEATS[s],
+            sub: `${(state.hands[s] || []).length} cards${state.passed.has(s) ? ' · Passed' : ''}`,
+            active: state.turn === s && state.phase === 'play',
+            dim: state.passed.has(s)
+          })),
+          centerHtml: `
+            ${state.lastPlay
+              ? `<div class="text-[11px] text-amber-300 font-semibold">${SEATS[state.lastPlay.seat]} played ${state.lastPlay.count}× ${RANK_LABEL[state.lastPlay.rank]}</div>
+                 <div class="flex gap-1.5">${state.lastPlay.cards.map(c => renderCard(c, { small: true })).join('')}</div>`
+              : '<div class="text-xs text-emerald-200/70 italic py-4">Fresh Lead — Play 1 to 4 of any rank</div>'}
+            ${state.phase === 'play' && state.turn === 0 ? `
+              <div class="flex gap-2 mt-1">
+                <button data-action="pr-play" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Play Selected (${state.selected.size})</button>
+                ${state.lastPlay ? `<button data-action="pr-pass" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Pass</button>` : ''}
+              </div>
+            ` : ''}
+          `
+        })}
 
         <div>
           <div class="text-xs text-slate-300 mb-2 font-semibold">Your Hand (${state.hands[0].length})</div>

@@ -7,7 +7,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  showHint, clearHint, renderActiveGame, setBrainMetrics
+  showHint, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -311,12 +311,7 @@ export const engine = (() => {
 
     function render() {
       const seatPills = [2, 3, 4].map(n => `<button data-action="tl-seats" data-val="${n}" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
-      const seatBar = Array.from({ length: state.playerCount }, (_, i) => `
-        <div class="px-2 py-1 rounded-lg ${i === state.turnSeat && state.phase === 'play' ? 'bg-amber-500/20 border border-amber-400/60' : 'bg-slate-950/60 border border-slate-800'} text-center">
-          <div class="text-[10px] text-slate-300 font-semibold">${NAMES[i]}</div>
-          <div class="text-xs font-bold ${state.passed[i] ? 'text-slate-500 line-through' : 'text-white'}">${(state.hands[i] || []).length} cards</div>
-        </div>
-      `).join('');
+      const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
 
       const selCards = state.selected.map(i => state.hands[0][i]).filter(Boolean);
       const selCombo = classifyCombo(selCards);
@@ -332,14 +327,23 @@ export const engine = (() => {
       })).join('');
 
       return `
-        <div class="flex items-center justify-end gap-1.5 mb-2">${seatPills}</div>
-        <div class="grid grid-cols-${state.playerCount} gap-2 border-b border-emerald-500/20 pb-3">${seatBar}</div>
-        <div class="my-5 flex flex-col items-center justify-center gap-3 min-h-[150px]">
-          <div class="text-xs text-emerald-100 font-medium text-center">${state.message}</div>
-          <div class="flex items-center justify-center card-overlap">
-            ${state.tableCards.length ? state.tableCards.map(c => renderCard(c)).join('') : '<div class="text-xs text-emerald-200/50 italic py-8">Table is clear — lead any valid combo</div>'}
-          </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="text-xs text-emerald-100 font-medium">${state.message}</div>
+          <div class="flex items-center gap-1.5">${seatPills}</div>
         </div>
+        ${renderOvalTable({
+          seats: botSeats.map(i => ({
+            name: NAMES[i],
+            sub: `${(state.hands[i] || []).length} cards${state.passed[i] ? ' · Passed' : ''}`,
+            active: i === state.turnSeat && state.phase === 'play',
+            dim: state.passed[i]
+          })),
+          centerHtml: `
+            <div class="flex items-center justify-center card-overlap min-h-[104px]">
+              ${state.tableCards.length ? state.tableCards.map(c => renderCard(c)).join('') : '<div class="text-xs text-emerald-200/70 italic py-6">Table is clear — lead any valid combo</div>'}
+            </div>
+          `
+        })}
         <div class="flex flex-col items-center gap-2 my-2">
           <div class="flex items-center card-overlap justify-center flex-wrap gap-y-2 pt-3">${myHandHtml || '<span class="text-xs text-emerald-200/40 italic">Click Deal Tiến Lên below</span>'}</div>
         </div>

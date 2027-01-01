@@ -6,7 +6,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  showHint, clearHint, renderActiveGame, setBrainMetrics
+  showHint, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -444,19 +444,6 @@ export const engine = (() => {
 
     const seatPills = [2, 3, 4].map(n => `<button data-action="phom-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
     const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
-    const seatsHtml = botSeats.map(s => `
-      <div class="bg-slate-950/60 border ${state.turn === s && state.phase !== 'done' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl p-2.5">
-        <div class="flex justify-between items-center text-xs mb-1">
-          <span class="font-bold text-slate-200">${SEATS[s]}</span>
-          <span class="text-slate-400">${(state.hands[s] || []).length} cards · Eaten: ${(state.eaten[s] || []).length}</span>
-        </div>
-        <div class="flex flex-wrap gap-1 min-h-[30px]">
-          ${(state.discards[s] || []).length
-            ? state.discards[s].map(c => `<span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-xs font-bold ${isRed(c) ? 'text-rose-400' : 'text-slate-200'}">${cardName(c)}</span>`).join('')
-            : '<span class="text-[11px] text-slate-500 italic">No discards</span>'}
-        </div>
-      </div>
-    `).join('');
 
     const myHandHtml = state.hands[0].map((c, i) => {
       const inMeld = meldCardIds.has(c.id);
@@ -498,23 +485,33 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-${botSeats.length} gap-2.5">${seatsHtml}</div>
-
-        <div class="flex flex-wrap items-center justify-center gap-4 py-2 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
-          <div class="flex flex-col items-center gap-1">
-            <span class="text-[11px] text-slate-300 uppercase font-semibold">Stock (${state.stock.length})</span>
-            ${state.stock.length ? renderCard(state.stock[0], { faceDown: true, small: true, playable: state.turn === 0 && state.phase === 'draw', action: state.turn === 0 && state.phase === 'draw' ? 'phom-draw' : '' }) : '<div class="text-xs text-slate-500">Empty</div>'}
-          </div>
-          <div class="flex flex-col items-center gap-1">
-            <span class="text-[11px] text-slate-300 uppercase font-semibold">Last Discard</span>
-            ${state.lastDiscard ? renderCard(state.lastDiscard.card, { small: true, playable: canEat, action: canEat ? 'phom-eat' : '' }) : '<div class="text-xs text-slate-500 px-3 py-5 border border-dashed border-slate-700 rounded-lg">None</div>'}
-          </div>
-          <div class="flex flex-col gap-2">
-            ${state.turn === 0 && state.phase === 'draw' ? `<button data-action="phom-draw" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Draw Stock</button>` : ''}
-            ${canEat ? `<button data-action="phom-eat" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Ăn (Eat) ${cardName(state.lastDiscard.card)}</button>` : ''}
-            ${state.phase === 'idle' || state.phase === 'done' ? `<button data-action="phom-new" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">New Round</button>` : ''}
-          </div>
-        </div>
+        ${renderOvalTable({
+          seats: botSeats.map(s => ({
+            name: SEATS[s],
+            sub: `${(state.hands[s] || []).length} cards · Ăn: ${(state.eaten[s] || []).length}`,
+            extra: (state.discards[s] || []).length
+              ? `<div class="flex flex-wrap justify-center gap-0.5 mt-1">${state.discards[s].map(c => `<span class="px-1 py-0.5 rounded bg-slate-900 border border-slate-700 text-[9px] font-bold ${isRed(c) ? 'text-rose-400' : 'text-slate-200'}">${cardName(c)}</span>`).join('')}</div>`
+              : '',
+            active: state.turn === s && state.phase !== 'done'
+          })),
+          centerHtml: `
+            <div class="flex flex-wrap items-center justify-center gap-4">
+              <div class="flex flex-col items-center gap-1">
+                <span class="text-[11px] text-slate-200 uppercase font-semibold">Stock (${state.stock.length})</span>
+                ${state.stock.length ? renderCard(state.stock[0], { faceDown: true, small: true, playable: state.turn === 0 && state.phase === 'draw', action: state.turn === 0 && state.phase === 'draw' ? 'phom-draw' : '' }) : '<div class="text-xs text-slate-400">Empty</div>'}
+              </div>
+              <div class="flex flex-col items-center gap-1">
+                <span class="text-[11px] text-amber-300 uppercase font-semibold">Last Discard</span>
+                ${state.lastDiscard ? renderCard(state.lastDiscard.card, { small: true, playable: canEat, action: canEat ? 'phom-eat' : '' }) : '<div class="text-xs text-slate-400 px-3 py-5 border border-dashed border-emerald-400/30 rounded-lg">None</div>'}
+              </div>
+              <div class="flex flex-col gap-2">
+                ${state.turn === 0 && state.phase === 'draw' ? `<button data-action="phom-draw" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Draw Stock</button>` : ''}
+                ${canEat ? `<button data-action="phom-eat" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Ăn (Eat) ${cardName(state.lastDiscard.card)}</button>` : ''}
+                ${state.phase === 'idle' || state.phase === 'done' ? `<button data-action="phom-new" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">New Round</button>` : ''}
+              </div>
+            </div>
+          `
+        })}
 
         ${resultsHtml}
 

@@ -5,7 +5,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
 } from '../core/ui.js';
 
 export const meta = {
@@ -265,7 +265,6 @@ export const engine = (() => {
       : -1;
     const seatPills = [3, 4, 5, 6].map(n => `<button data-action="oh-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
     const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
-    const botGrid = botSeats.length <= 3 ? `grid-cols-${botSeats.length}` : 'grid-cols-2 sm:grid-cols-3';
 
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
@@ -278,22 +277,23 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid ${botGrid} gap-2 text-center text-xs">
-          ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]} (${state.scores[s] ?? 0})</div><div class="text-slate-400">Bid: ${state.bids[s] ?? '—'} · Won: ${state.tricksWon[s] ?? 0}</div></div>`).join('')}
-        </div>
-
-        <div class="flex flex-col items-center justify-center gap-3 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
-          ${state.phase === 'bid' && state.turn === 0 ? `
+        ${renderOvalTable({
+          seats: botSeats.map(s => ({
+            name: `${SEATS[s]} (${state.scores[s] ?? 0})`,
+            sub: `Bid: ${state.bids[s] ?? '—'} · Won: ${state.tricksWon[s] ?? 0}`,
+            active: state.turn === s && (state.phase === 'bid' || state.phase === 'play')
+          })),
+          centerHtml: state.phase === 'bid' && state.turn === 0 ? `
             <div class="text-xs text-amber-300 font-semibold">Select Your Exact Bid (0–${state.roundCards})${forbiddenBid >= 0 ? ` · Hook forbids ${forbiddenBid}` : ''}</div>
             <div class="flex flex-wrap justify-center gap-1.5">
               ${Array.from({ length: state.roundCards + 1 }, (_, b) => `<button data-action="oh-bid" data-idx="${b}" class="w-9 h-9 rounded-lg text-xs font-bold ${b === forbiddenBid ? 'bg-slate-900 text-slate-600 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}">${b}</button>`).join('')}
             </div>
           ` : `
             <div class="flex flex-wrap justify-center gap-3 min-h-[84px] items-center">
-              ${state.trick.map(t => `<div class="flex flex-col items-center gap-1"><span class="text-[10px] text-slate-300">${SEATS[t.seat]}</span>${renderCard(t.card, { small: true })}</div>`).join('') || '<span class="text-xs text-slate-500 italic">Waiting for play...</span>'}
+              ${state.trick.map(t => `<div class="flex flex-col items-center gap-1"><span class="text-[10px] text-slate-200">${SEATS[t.seat]}</span>${renderCard(t.card, { small: true })}</div>`).join('') || '<span class="text-xs text-emerald-200/70 italic">Waiting for play...</span>'}
             </div>
-          `}
-        </div>
+          `
+        })}
 
         <div>
           <div class="text-xs text-slate-300 mb-2 font-semibold">Your Hand · Score: ${state.scores[0]} · Bid: ${state.bids[0] ?? '—'} · Won: ${state.tricksWon[0]}</div>

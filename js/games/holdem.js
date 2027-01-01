@@ -4,7 +4,7 @@ import {
 } from '../core/cards.js';
 import {
   recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics,
-  renderOvalTable, animateDeal, animateChipBet, animatePotSweep
+  renderOvalTable, animateDeal, animateBoardDeal, animateCardFold, animateChipBet, animatePotSweep
 } from '../core/ui.js';
 
 export const meta = {
@@ -45,6 +45,7 @@ export const engine = (() => {
       totalBet: 0,
       folded: false,
       allIn: false,
+      eliminated: false,
       acted: false,
       lastAction: ''
     }));
@@ -160,18 +161,27 @@ export const engine = (() => {
     return paid;
   }
 
+  function nextLivingSeat(fromIdx) {
+    const n = state.seats.length;
+    for (let step = 1; step <= n; step++) {
+      const idx = (fromIdx + step) % n;
+      if (!state.seats[idx].eliminated) return idx;
+    }
+    return -1;
+  }
+
   function nextAbleSeat(fromIdx) {
     const n = state.seats.length;
     for (let step = 1; step <= n; step++) {
       const idx = (fromIdx + step) % n;
       const s = state.seats[idx];
-      if (!s.folded && !s.allIn) return idx;
+      if (!s.eliminated && !s.folded && !s.allIn) return idx;
     }
     return -1;
   }
 
   function isStreetComplete() {
-    const alive = state.seats.filter(s => !s.folded);
+    const alive = state.seats.filter(s => !s.eliminated && !s.folded);
     if (alive.length <= 1) return true;
     const canAct = alive.filter(s => !s.allIn);
     if (canAct.length === 0) return true;
@@ -179,66 +189,112 @@ export const engine = (() => {
     return canAct.every(s => s.acted && s.bet === state.currentBet);
   }
 
+  function markEliminations() {
+    for (const s of state.seats) {
+      if (!s.eliminated && s.stack <= 0) {
+        s.eliminated = true;
+        s.folded = true;
+        s.hand = [];
+        s.lastAction = 'BUSTED';
+        pushLog(`🔒 ${s.name} hit $0 and is locked out of the table!`);
+      }
+    }
+    const survivors = state.seats.filter(s => !s.eliminated);
+    if (survivors.length === 1) {
+      state.street = 'gameover';
+      state.message = `🏆 ${survivors[0].name} won the entire table! All other players busted out.`;
+      pushLog(state.message);
+      return true;
+    }
+    return false;
+  }
+
   function dealHand() {
     clearTimeout(state.timer);
     clearHint();
-    // Auto-rebuy any busted seat so ring game stays full
+    let survivors = state.seats.filter(s => !s.eliminated && s.stack > 0);
+    if (survivors.length <= 1) {
+      initSeats(state.playerCount);
+      survivors = state.seats;
+    }
     for (const s of state.seats) {
-      if (s.stack < 20) s.stack = 1000;
-      s.hand = []; s.bet = 0; s.totalBet = 0; s.folded = false; s.allIn = false; s.acted = false; s.lastAction = '';
+      s.hand = []; s.bet = 0; s.totalBet = 0; s.allIn = false; s.acted = false;
+      if (s.eliminated) {
+        s.folded = true;
+        s.lastAction = 'BUSTED';
+      } else {
+        s.folded = false;
+        s.lastAction = '';
+      }
     }
     state.deck = makeDeck(1);
     state.board = [];
     state.pot = 0;
     state.currentBet = 0;
-    state.button = (state.button + 1) % state.seats.length;
-    for (const s of state.seats) s.hand = [state.deck.pop(), state.deck.pop()];
+    state.button = nextLivingSeat(state.button);
+    for (const s of survivors) s.hand = [state.deck.pop(), state.deck.pop()];
 
-    const n = state.seats.length;
-    const sbIdx = n === 2 ? state.button : (state.button + 1) % n;
-    const bbIdx = n === 2 ? (state.button + 1) % n : (state.button + 2) % n;
-    postChips(state.seats[sbIdx], 10);
-    state.seats[sbIdx].lastAction = 'SB $10';
-    postChips(state.seats[bbIdx], 20);
-    state.seats[bbIdx].lastAction = 'BB $20';
+    const sbIdx = survivors.length === 2 ? state.button : nextLivingSeat(state.button);
+    const bbIdx = nextLivingSeat(sbIdx);
+    const sbPaid = postChips(state.seats[sbIdx], 10);
+    state.seats[sbIdx].lastAction = state.seats[sbIdx].allIn ? `All-In $${sbPaid}` : `SB $${sbPaid}`;
+    const bbPaid = postChips(state.seats[bbIdx], 20);
+    state.seats[bbIdx].lastAction = state.seats[bbIdx].allIn ? `All-In $${bbPaid}` : `BB $${bbPaid}`;
 
     state.street = 'preflop';
-    state.turn = (bbIdx + 1) % n;
-    state.message = `${n}P Hold'em dealt (${state.seats[sbIdx].name} SB, ${state.seats[bbIdx].name} BB). ${state.seats[state.turn].name} to act.`;
     Sound.card();
-    pushLog(`Hold'em (${n}P) dealt. Blinds $10/$20.`);
+    animateDeal(survivors.map(s => s.idx), 2);
+
+    if (isStreetComplete()) {
+      advanceStreet();
+      return;
+    }
+    state.turn = nextAbleSeat(bbIdx);
+    if (state.turn === -1) {
+      advanceStreet();
+      return;
+    }
+    state.message = `${survivors.length} players remaining (${state.seats[sbIdx].name} SB, ${state.seats[bbIdx].name} BB). ${state.seats[state.turn].name} to act.`;
+    pushLog(`Hold'em (${survivors.length} active) dealt. Blinds $10/$20.`);
     renderActiveGame();
-    animateDeal(n, 2);
-    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 380);
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 420);
   }
 
   function advanceStreet() {
-    const alive = state.seats.filter(s => !s.folded);
+    const alive = state.seats.filter(s => !s.eliminated && !s.folded);
     if (alive.length === 1) {
       const w = alive[0];
       w.stack += state.pot;
       animatePotSweep(w.idx, state.pot);
       state.street = 'showdown';
       state.message = `${w.name} wins $${state.pot} (everyone else folded)!`;
-      recordResult('holdem', w.idx === 0 ? 'win' : 'loss');
+      if (!state.seats[0].eliminated) recordResult('holdem', w.idx === 0 ? 'win' : 'loss');
       pushLog(`Hold'em: ${state.message}`);
+      markEliminations();
       renderActiveGame();
       return;
     }
 
-    for (const s of state.seats) { s.bet = 0; s.acted = false; if (!s.folded && !s.allIn) s.lastAction = ''; }
+    for (const s of state.seats) {
+      s.bet = 0; s.acted = false;
+      if (!s.eliminated && !s.folded && !s.allIn) s.lastAction = '';
+    }
     state.currentBet = 0;
 
-    if (state.street === 'preflop') { state.street = 'flop'; state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop()); }
-    else if (state.street === 'flop') { state.street = 'turn'; state.board.push(state.deck.pop()); }
-    else if (state.street === 'turn') { state.street = 'river'; state.board.push(state.deck.pop()); }
+    let dealtCount = 0;
+    if (state.street === 'preflop') { state.street = 'flop'; state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop()); dealtCount = 3; }
+    else if (state.street === 'flop') { state.street = 'turn'; state.board.push(state.deck.pop()); dealtCount = 1; }
+    else if (state.street === 'turn') { state.street = 'river'; state.board.push(state.deck.pop()); dealtCount = 1; }
     else { doShowdown(); return; }
     Sound.card();
+    animateBoardDeal(dealtCount);
 
     // If fewer than 2 players can still bet, auto-runout remaining board straight to showdown
     const canAct = alive.filter(s => !s.allIn);
     if (canAct.length < 2) {
+      const remNeed = 5 - state.board.length;
       while (state.board.length < 5) state.board.push(state.deck.pop());
+      if (remNeed > 0) animateBoardDeal(remNeed);
       doShowdown();
       return;
     }
@@ -246,12 +302,12 @@ export const engine = (() => {
     state.turn = nextAbleSeat(state.button);
     state.message = `${state.street.toUpperCase()} dealt. ${state.seats[state.turn].name} to act.`;
     renderActiveGame();
-    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 380);
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 420);
   }
 
   function doShowdown() {
     state.street = 'showdown';
-    const alive = state.seats.filter(s => !s.folded);
+    const alive = state.seats.filter(s => !s.eliminated && !s.folded);
     const evals = new Map();
     for (const s of alive) evals.set(s.idx, eval7(s.hand.concat(state.board)));
 
@@ -284,11 +340,14 @@ export const engine = (() => {
     const myWin = wonBy.get(0) || 0;
     const winnerSummary = [...wonBy.entries()].map(([i, amt]) => `${state.seats[i].name} (+$${amt}, ${evals.get(i).name})`).join(' · ');
     state.message = `Showdown: ${winnerSummary}`;
-    if (myWin > state.seats[0].totalBet) recordResult('holdem', 'win');
-    else if (myWin > 0 && myWin === state.seats[0].totalBet) recordResult('holdem', 'tie');
-    else recordResult('holdem', 'loss');
+    if (!state.seats[0].eliminated) {
+      if (myWin > state.seats[0].totalBet) recordResult('holdem', 'win');
+      else if (myWin > 0 && myWin === state.seats[0].totalBet) recordResult('holdem', 'tie');
+      else recordResult('holdem', 'loss');
+    }
     for (const [winIdx, winAmt] of wonBy.entries()) animatePotSweep(winIdx, winAmt);
     pushLog(`Hold'em Showdown: ${winnerSummary}`);
+    markEliminations();
     renderActiveGame();
   }
 
@@ -298,6 +357,8 @@ export const engine = (() => {
 
     if (kind === 'fold') {
       s.folded = true; s.acted = true; s.lastAction = 'Folded';
+      Sound.click();
+      animateCardFold(seatIdx);
       pushLog(`${s.name} folded.`);
     } else if (kind === 'check' && toCall === 0) {
       s.acted = true; s.lastAction = 'Checked';
@@ -331,30 +392,33 @@ export const engine = (() => {
   }
 
   function runBotTurn() {
-    if (state.street === 'idle' || state.street === 'showdown' || state.turn === 0) return;
+    if (state.street === 'idle' || state.street === 'showdown' || state.street === 'gameover' || state.turn === 0) return;
     const dec = computeEVOptimalAction(state.turn);
     state.lastBotAnalysis = { seat: state.seats[state.turn].name, ...dec };
     applyAction(state.turn, dec.action, dec.amt);
   }
 
   function updateBrain() {
-    if (state.street === 'idle' || state.street === 'showdown') {
+    const aliveCount = state.seats.filter(s => !s.eliminated).length;
+    if (state.street === 'idle' || state.street === 'showdown' || state.street === 'gameover') {
       setBrainMetrics(`
-        <div class="flex justify-between"><span class="text-slate-400">Ring Table Size</span><span class="font-bold text-amber-300">${state.playerCount} Players</span></div>
-        <div class="flex justify-between"><span class="text-slate-400">Your Stack</span><span class="font-bold text-emerald-300">$${state.seats[0].stack}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Players Remaining</span><span class="font-bold text-amber-300">${aliveCount} / ${state.playerCount}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Your Stack</span><span class="font-bold ${state.seats[0].eliminated ? 'text-rose-400' : 'text-emerald-300'}">${state.seats[0].eliminated ? 'BUSTED ($0)' : `$${state.seats[0].stack}`}</span></div>
       `);
       return;
     }
     const my = state.seats[0];
-    const activeOpp = Math.max(1, state.seats.filter(x => x.idx !== 0 && !x.folded).length);
+    const activeOpp = Math.max(1, state.seats.filter(x => x.idx !== 0 && !x.eliminated && !x.folded).length);
     const toCall = Math.max(0, state.currentBet - my.bet);
     const potOdds = toCall > 0 ? ((toCall / (state.pot + toCall)) * 100).toFixed(1) : '0.0';
-    const eq = !my.folded ? (mcEquityMulti(my.hand, state.board, activeOpp, 90) * 100).toFixed(1) : 'Folded';
+    const eq = (!my.eliminated && !my.folded && my.hand.length === 2)
+      ? (mcEquityMulti(my.hand, state.board, activeOpp, 90) * 100).toFixed(1)
+      : (my.eliminated ? 'Locked Out' : 'Folded');
     const bInfo = state.lastBotAnalysis;
     setBrainMetrics(`
       <div class="grid grid-cols-2 gap-2 text-center">
         <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
-          <div class="text-sm font-bold text-emerald-300">${eq}${eq === 'Folded' ? '' : '%'}</div>
+          <div class="text-sm font-bold text-emerald-300">${eq}${eq === 'Folded' || eq === 'Locked Out' ? '' : '%'}</div>
           <div class="text-[10px] text-slate-400">Eq vs ${activeOpp} Opp</div>
         </div>
         <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
@@ -367,23 +431,27 @@ export const engine = (() => {
   }
 
   function getHint() {
+    if (state.street === 'gameover') return { html: 'Tournament complete! Click <strong>New Tournament</strong> to reset all stacks.' };
     if (state.street === 'idle' || state.street === 'showdown') return { html: 'Click <strong>Deal Hand</strong> to start.' };
+    if (state.seats[0].eliminated) return { html: 'You busted out ($0). Watch remaining bots finish or click <strong>Reset Table</strong>.' };
     if (state.turn !== 0) return { html: 'Waiting for bots to act...' };
     const dec = computeEVOptimalAction(0);
     return { html: `Multi-Way $EV Optimal: <strong>${dec.reason}</strong>.` };
   }
 
   function botPlayTurn() {
+    if (state.street === 'gameover') { initSeats(state.playerCount); dealHand(); return; }
     if (state.street === 'idle' || state.street === 'showdown') { dealHand(); return; }
-    if (state.turn !== 0) return;
+    if (state.turn !== 0 || state.seats[0].eliminated) return;
     const dec = computeEVOptimalAction(0);
     applyAction(0, dec.action, dec.amt);
   }
 
   function onAction(act, idx) {
     if (act === 'he-deal') dealHand();
+    else if (act === 'he-reset') { clearTimeout(state.timer); initSeats(state.playerCount); dealHand(); }
     else if (act === 'he-seats') { clearTimeout(state.timer); initSeats(idx); dealHand(); }
-    else if (state.turn !== 0 || state.street === 'idle' || state.street === 'showdown') return;
+    else if (state.turn !== 0 || state.seats[0].eliminated || state.street === 'idle' || state.street === 'showdown' || state.street === 'gameover') return;
     else if (act === 'he-fold') applyAction(0, 'fold');
     else if (act === 'he-check') applyAction(0, 'check');
     else if (act === 'he-call') applyAction(0, 'call');
@@ -421,11 +489,15 @@ export const engine = (() => {
           seats: bots.map(b => ({
             seatIdx: b.idx,
             name: b.name,
-            badge: state.button === b.idx ? '<span class="px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black">D</span>' : '',
-            sub: `<span class="text-emerald-300">$${b.stack}</span>${b.lastAction ? ` · <span class="text-amber-300">${b.lastAction}</span>` : ''}`,
-            extra: b.hand.length ? `<div class="flex justify-center gap-1 mt-1">${b.hand.map(c => renderCard(c, { small: true, faceDown: state.street !== 'showdown' || b.folded })).join('')}</div>` : '',
-            active: state.turn === b.idx && state.street !== 'showdown',
-            dim: b.folded
+            badge: b.eliminated
+              ? '<span class="px-1 rounded bg-rose-600/80 text-white text-[9px] font-black">🔒 OUT</span>'
+              : (state.button === b.idx ? '<span class="px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black">D</span>' : ''),
+            sub: b.eliminated
+              ? '<span class="text-rose-400 font-semibold">BUSTED ($0)</span>'
+              : `<span class="text-emerald-300">$${b.stack}</span>${b.lastAction ? ` · <span class="text-amber-300">${b.lastAction}</span>` : ''}`,
+            extra: !b.eliminated && b.hand.length ? `<div class="flex justify-center gap-1 mt-1">${b.hand.map(c => renderCard(c, { small: true, faceDown: (state.street !== 'showdown' && state.street !== 'gameover') || b.folded })).join('')}</div>` : '',
+            active: !b.eliminated && state.turn === b.idx && state.street !== 'showdown' && state.street !== 'gameover',
+            dim: b.eliminated || b.folded
           })),
           centerHtml: `
             <div class="px-3 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/40 text-xs">POT <strong class="text-amber-300">$${state.pot}</strong> · <span class="text-slate-300 uppercase text-[10px]">${state.street}</span></div>
@@ -437,27 +509,32 @@ export const engine = (() => {
 
         <div class="flex flex-col items-center gap-2.5">
           <div class="text-xs text-slate-200 font-semibold flex items-center gap-2">
-            <span>You ($${me.stack}) ${state.button === 0 ? '<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">D</span>' : ''}</span>
+            <span>You (${me.eliminated ? '<span class="text-rose-400">🔒 BUSTED $0</span>' : `$${me.stack}`}) ${!me.eliminated && state.button === 0 ? '<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">D</span>' : ''}</span>
             ${me.bet ? `<span class="text-amber-300">Bet $${me.bet}</span>` : ''}
             ${myHandName ? `<span class="text-emerald-300">• ${myHandName}</span>` : ''}
           </div>
-          <div class="flex gap-2 min-h-[94px]">
-            ${me.hand.map(c => renderCard(c, { dim: me.folded })).join('')}
+          <div class="flex gap-2 min-h-[94px] items-center">
+            ${me.eliminated
+              ? '<div class="px-4 py-2 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs font-semibold">🔒 Locked out at $0 — remaining bots continue playing</div>'
+              : me.hand.map(c => renderCard(c, { dim: me.folded })).join('')}
           </div>
           <div class="flex flex-wrap justify-center gap-2">
-            ${state.street === 'idle' || state.street === 'showdown'
-              ? `<button data-action="he-deal" class="px-6 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">${state.street === 'idle' ? 'Deal Hand' : 'Next Hand'}</button>`
-              : myTurn ? `
-                <button data-action="he-fold" class="px-4 py-2 rounded-xl bg-rose-900/80 hover:bg-rose-800 border border-rose-500/40 text-rose-100 text-xs font-bold">Fold</button>
-                ${toCall === 0
-                  ? `<button data-action="he-check" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Check</button>`
-                  : `<button data-action="he-call" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Call $${callAmt}</button>`}
-                ${me.stack > toCall + 10 ? `
-                  <button data-action="he-bet-half" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">${toCall ? 'Raise' : 'Bet'} ½ Pot</button>
-                  <button data-action="he-bet-pot" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">${toCall ? 'Raise' : 'Bet'} Pot</button>
-                  <button data-action="he-allin" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">All-In $${me.stack}</button>
-                ` : ''}
-              ` : '<span class="text-xs text-slate-400 italic">Bots acting...</span>'}
+            ${state.street === 'gameover'
+              ? `<button data-action="he-reset" class="px-6 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">🏆 New Tournament ($1000 All)</button>`
+              : state.street === 'idle' || state.street === 'showdown'
+                ? `<button data-action="he-deal" class="px-6 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold">${state.street === 'idle' ? 'Deal Hand' : (me.eliminated ? 'Next Hand (Watch Remaining Bots)' : 'Next Hand')}</button>
+                   ${me.eliminated ? `<button data-action="he-reset" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Reset Table</button>` : ''}`
+                : myTurn ? `
+                  <button data-action="he-fold" class="px-4 py-2 rounded-xl bg-rose-900/80 hover:bg-rose-800 border border-rose-500/40 text-rose-100 text-xs font-bold">Fold</button>
+                  ${toCall === 0
+                    ? `<button data-action="he-check" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Check</button>`
+                    : `<button data-action="he-call" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Call $${callAmt}</button>`}
+                  ${me.stack > toCall + 10 ? `
+                    <button data-action="he-bet-half" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">${toCall ? 'Raise' : 'Bet'} ½ Pot</button>
+                    <button data-action="he-bet-pot" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">${toCall ? 'Raise' : 'Bet'} Pot</button>
+                    <button data-action="he-allin" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">All-In $${me.stack}</button>
+                  ` : ''}
+                ` : '<span class="text-xs text-slate-400 italic">Bots acting...</span>'}
           </div>
         </div>
       </div>

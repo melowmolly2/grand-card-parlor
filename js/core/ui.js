@@ -177,30 +177,89 @@ function getSeatPoint(seatIdx) {
   return { x: c.x, y: c.y - 110 };
 }
 
-export function animateDeal(seatCount = 4, rounds = 2) {
+export function animateDeal(seatsOrCount = 4, rounds = 2) {
   const layer = getFxLayer();
   if (!layer || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  const seatList = Array.isArray(seatsOrCount)
+    ? seatsOrCount
+    : Array.from({ length: seatsOrCount }, (_, i) => i);
   requestAnimationFrame(() => {
     const from = getTableCenter();
     const totalRounds = Math.min(rounds, 3);
     let idx = 0;
     for (let r = 0; r < totalRounds; r++) {
-      for (let s = 0; s < seatCount; s++) {
+      for (const s of seatList) {
         const to = getSeatPoint(s);
         const card = document.createElement('div');
         card.className = 'fx-card fx-card-back';
         layer.appendChild(card);
-        const rot = (Math.random() - 0.5) * 34;
-        const delay = idx * 38;
+        const rot = (Math.random() - 0.5) * 32;
+        const delay = idx * 42;
         idx++;
         const anim = card.animate([
-          { transform: `translate3d(${from.x - 22}px, ${from.y - 31}px, 0) scale(0.55) rotate(${-rot}deg)`, opacity: 0.2 },
-          { transform: `translate3d(${(from.x + to.x) / 2 - 22}px, ${(from.y + to.y) / 2 - 42}px, 0) scale(0.95) rotate(${rot * 0.4}deg)`, opacity: 1, offset: 0.55 },
-          { transform: `translate3d(${to.x - 22}px, ${to.y - 31}px, 0) scale(0.72) rotate(${rot}deg)`, opacity: 0 }
-        ], { duration: 340, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+          { transform: `translate3d(${from.x - 25}px, ${from.y - 36}px, 0) scale(0.55) rotate(${-rot}deg)`, opacity: 0.7 },
+          { transform: `translate3d(${(from.x + to.x) / 2 - 25}px, ${(from.y + to.y) / 2 - 44}px, 0) scale(1.0) rotate(${rot * 0.35}deg)`, opacity: 1, offset: 0.55 },
+          { transform: `translate3d(${to.x - 25}px, ${to.y - 36}px, 0) scale(0.8) rotate(${rot}deg)`, opacity: 1, offset: 0.85 },
+          { transform: `translate3d(${to.x - 25}px, ${to.y - 36}px, 0) scale(0.72) rotate(${rot}deg)`, opacity: 0 }
+        ], { duration: 400, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
         anim.onfinish = () => card.remove();
       }
     }
+  });
+}
+
+export function animateBoardDeal(count = 3) {
+  const layer = getFxLayer();
+  if (!layer || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  requestAnimationFrame(() => {
+    const center = getTableCenter();
+    const startX = center.x - 150;
+    for (let i = 0; i < count; i++) {
+      const card = document.createElement('div');
+      card.className = 'fx-card fx-card-back';
+      layer.appendChild(card);
+      const tx = center.x + (i - (count - 1) / 2) * 56;
+      const anim = card.animate([
+        { transform: `translate3d(${startX - 25}px, ${center.y - 36}px, 0) scale(0.7) rotateY(0deg)`, opacity: 0.9 },
+        { transform: `translate3d(${tx - 25}px, ${center.y - 36}px, 0) scale(1.02) rotateY(85deg)`, opacity: 1, offset: 0.72 },
+        { transform: `translate3d(${tx - 25}px, ${center.y - 36}px, 0) scale(0.95) rotateY(0deg)`, opacity: 0 }
+      ], { duration: 360, delay: i * 65, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+      anim.onfinish = () => card.remove();
+    }
+  });
+}
+
+export function animateCardFold(fromSeat = 0) {
+  const layer = getFxLayer();
+  if (!layer || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  requestAnimationFrame(() => {
+    const from = getSeatPoint(fromSeat);
+    const center = getTableCenter();
+    const midX = from.x + (center.x - from.x) * 0.52;
+    const midY = from.y + (center.y - from.y) * 0.52;
+    for (let k = 0; k < 2; k++) {
+      const card = document.createElement('div');
+      card.className = 'fx-card fx-card-back';
+      layer.appendChild(card);
+      const offset = (k - 0.5) * 14;
+      const rot = k === 0 ? -18 : 22;
+      const anim = card.animate([
+        { transform: `translate3d(${from.x - 25 + offset}px, ${from.y - 36}px, 0) scale(0.8) rotate(0deg)`, opacity: 0.95 },
+        { transform: `translate3d(${midX - 25 + offset * 0.5}px, ${midY - 36}px, 0) scale(0.65) rotate(${rot}deg)`, opacity: 0.85, offset: 0.7 },
+        { transform: `translate3d(${midX - 25}px, ${midY - 26}px, 0) scale(0.5) rotate(${rot * 1.4}deg)`, opacity: 0 }
+      ], { duration: 360, delay: k * 35, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' });
+      anim.onfinish = () => card.remove();
+    }
+    const badge = document.createElement('div');
+    badge.className = 'fx-float-label fx-float-fold';
+    badge.textContent = 'FOLD';
+    layer.appendChild(badge);
+    const bAnim = badge.animate([
+      { transform: `translate3d(${from.x - 22}px, ${from.y - 12}px, 0) scale(0.85)`, opacity: 0 },
+      { transform: `translate3d(${from.x - 22}px, ${from.y - 30}px, 0) scale(1)`, opacity: 1, offset: 0.35 },
+      { transform: `translate3d(${from.x - 22}px, ${from.y - 46}px, 0) scale(0.95)`, opacity: 0 }
+    ], { duration: 560, easing: 'ease-out', fill: 'both' });
+    bAnim.onfinish = () => badge.remove();
   });
 }
 
@@ -221,12 +280,13 @@ export function animateCardFlight(fromSeat = 0, label = '', isRedCard = false, r
       card.className = 'fx-card fx-card-back';
     }
     layer.appendChild(card);
-    const rot = (Math.random() - 0.5) * 26;
+    const rot = (Math.random() - 0.5) * 24;
     const anim = card.animate([
-      { transform: `translate3d(${from.x - 22}px, ${from.y - 31}px, 0) scale(0.78) rotate(${-rot}deg)`, opacity: 0.95 },
-      { transform: `translate3d(${(from.x + to.x) / 2 - 22}px, ${(from.y + to.y) / 2 - 46}px, 0) scale(1.08) rotate(${rot * 0.25}deg)`, opacity: 1, offset: 0.55 },
-      { transform: `translate3d(${to.x - 22}px, ${to.y - 31}px, 0) scale(0.92) rotate(${rot * 0.5}deg)`, opacity: 0 }
-    ], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+      { transform: `translate3d(${from.x - 25}px, ${from.y - 36}px, 0) scale(0.82) rotate(${-rot}deg)`, opacity: 1 },
+      { transform: `translate3d(${(from.x + to.x) / 2 - 25}px, ${(from.y + to.y) / 2 - 48}px, 0) scale(1.1) rotate(${rot * 0.25}deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate3d(${to.x - 25}px, ${to.y - 36}px, 0) scale(0.95) rotate(${rot * 0.45}deg)`, opacity: 1, offset: 0.84 },
+      { transform: `translate3d(${to.x - 25}px, ${to.y - 36}px, 0) scale(0.9) rotate(${rot * 0.45}deg)`, opacity: 0 }
+    ], { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
     anim.onfinish = () => card.remove();
   });
 }
@@ -244,13 +304,14 @@ export function animateChipBet(fromSeat = 0, amount = 20) {
       chip.className = `fx-chip ${chipCls}`;
       chip.textContent = '$';
       layer.appendChild(chip);
-      const jx = (Math.random() - 0.5) * 18;
+      const jx = (Math.random() - 0.5) * 20;
       const jy = (Math.random() - 0.5) * 14;
       const anim = chip.animate([
-        { transform: `translate3d(${from.x - 12}px, ${from.y - 12}px, 0) scale(0.7)`, opacity: 0.9 },
-        { transform: `translate3d(${(from.x + to.x) / 2 - 12 + jx}px, ${(from.y + to.y) / 2 - 28}px, 0) scale(1.08)`, opacity: 1, offset: 0.55 },
-        { transform: `translate3d(${to.x - 12 + jx}px, ${to.y - 12 + jy}px, 0) scale(0.85)`, opacity: 0 }
-      ], { duration: 360, delay: i * 48, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+        { transform: `translate3d(${from.x - 14}px, ${from.y - 14}px, 0) scale(0.75)`, opacity: 1 },
+        { transform: `translate3d(${(from.x + to.x) / 2 - 14 + jx}px, ${(from.y + to.y) / 2 - 32}px, 0) scale(1.12)`, opacity: 1, offset: 0.55 },
+        { transform: `translate3d(${to.x - 14 + jx}px, ${to.y - 14 + jy}px, 0) scale(0.92)`, opacity: 1, offset: 0.84 },
+        { transform: `translate3d(${to.x - 14 + jx}px, ${to.y - 14 + jy}px, 0) scale(0.82)`, opacity: 0 }
+      ], { duration: 420, delay: i * 52, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
       anim.onfinish = () => chip.remove();
     }
     const badge = document.createElement('div');
@@ -258,10 +319,10 @@ export function animateChipBet(fromSeat = 0, amount = 20) {
     badge.textContent = `+$${amount}`;
     layer.appendChild(badge);
     const bAnim = badge.animate([
-      { transform: `translate3d(${to.x - 24}px, ${to.y - 16}px, 0) scale(0.85)`, opacity: 0 },
-      { transform: `translate3d(${to.x - 24}px, ${to.y - 36}px, 0) scale(1.05)`, opacity: 1, offset: 0.35 },
-      { transform: `translate3d(${to.x - 24}px, ${to.y - 54}px, 0) scale(0.95)`, opacity: 0 }
-    ], { duration: 680, delay: 110, easing: 'ease-out', fill: 'both' });
+      { transform: `translate3d(${to.x - 24}px, ${to.y - 14}px, 0) scale(0.85)`, opacity: 0 },
+      { transform: `translate3d(${to.x - 24}px, ${to.y - 36}px, 0) scale(1.06)`, opacity: 1, offset: 0.35 },
+      { transform: `translate3d(${to.x - 24}px, ${to.y - 56}px, 0) scale(0.95)`, opacity: 0 }
+    ], { duration: 720, delay: 110, easing: 'ease-out', fill: 'both' });
     bAnim.onfinish = () => badge.remove();
   });
 }
@@ -277,12 +338,13 @@ export function animatePotSweep(toSeat = 0, amount = 0) {
       chip.className = 'fx-chip fx-chip-gold';
       chip.textContent = '$';
       layer.appendChild(chip);
-      const jx = (Math.random() - 0.5) * 26;
+      const jx = (Math.random() - 0.5) * 28;
       const jy = (Math.random() - 0.5) * 18;
       const anim = chip.animate([
-        { transform: `translate3d(${from.x - 12 + jx}px, ${from.y - 12 + jy}px, 0) scale(1)`, opacity: 1 },
-        { transform: `translate3d(${to.x - 12}px, ${to.y - 12}px, 0) scale(0.75)`, opacity: 0 }
-      ], { duration: 480, delay: i * 45, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+        { transform: `translate3d(${from.x - 14 + jx}px, ${from.y - 14 + jy}px, 0) scale(1.05)`, opacity: 1 },
+        { transform: `translate3d(${to.x - 14}px, ${to.y - 14}px, 0) scale(0.9)`, opacity: 1, offset: 0.82 },
+        { transform: `translate3d(${to.x - 14}px, ${to.y - 14}px, 0) scale(0.72)`, opacity: 0 }
+      ], { duration: 540, delay: i * 48, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
       anim.onfinish = () => chip.remove();
     }
     if (amount > 0) {
@@ -292,9 +354,9 @@ export function animatePotSweep(toSeat = 0, amount = 0) {
       layer.appendChild(badge);
       const bAnim = badge.animate([
         { transform: `translate3d(${to.x - 36}px, ${to.y - 10}px, 0) scale(0.9)`, opacity: 0 },
-        { transform: `translate3d(${to.x - 36}px, ${to.y - 34}px, 0) scale(1.1)`, opacity: 1, offset: 0.35 },
-        { transform: `translate3d(${to.x - 36}px, ${to.y - 54}px, 0) scale(1)`, opacity: 0 }
-      ], { duration: 900, delay: 180, easing: 'ease-out', fill: 'both' });
+        { transform: `translate3d(${to.x - 36}px, ${to.y - 34}px, 0) scale(1.12)`, opacity: 1, offset: 0.35 },
+        { transform: `translate3d(${to.x - 36}px, ${to.y - 56}px, 0) scale(1)`, opacity: 0 }
+      ], { duration: 920, delay: 180, easing: 'ease-out', fill: 'both' });
       bAnim.onfinish = () => badge.remove();
     }
   });

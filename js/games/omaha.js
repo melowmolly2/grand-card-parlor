@@ -2,7 +2,7 @@ import { Sound } from '../core/sound.js';
 import { makeDeck, renderCard, evalPoker5 } from '../core/cards.js';
 import {
   recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics,
-  renderOvalTable, animateDeal, animateChipBet, animatePotSweep
+  renderOvalTable, animateDeal, animateBoardDeal, animateCardFold, animateChipBet, animatePotSweep
 } from '../core/ui.js';
 
 export const meta = {
@@ -92,6 +92,7 @@ export const engine = (() => {
         } else {
           b.folded = true;
           b.action = 'Folded';
+          animateCardFold(seatIdx);
         }
       } else {
         b.action = 'Checked';
@@ -130,8 +131,8 @@ export const engine = (() => {
       return;
     }
     state.street++;
-    if (state.street === 1) state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop());
-    else if (state.street === 2 || state.street === 3) state.board.push(state.deck.pop());
+    if (state.street === 1) { state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop()); animateBoardDeal(3); }
+    else if (state.street === 2 || state.street === 3) { state.board.push(state.deck.pop()); animateBoardDeal(1); }
     else { showdown(); return; }
     Sound.card();
     botsOpenStreet();
@@ -167,6 +168,7 @@ export const engine = (() => {
     if (state.phase !== 'act') return;
     clearHint();
     if (kind === 'fold') {
+      animateCardFold(0);
       state.phase = 'done';
       recordResult('omaha', 'loss');
       state.status = `You folded. Pot $${state.pot} goes to table.`;

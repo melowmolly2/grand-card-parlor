@@ -2,7 +2,7 @@ import { Sound } from '../core/sound.js';
 import { makeDeck, renderCard } from '../core/cards.js';
 import {
   recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics,
-  renderOvalTable, animateDeal, animateChipBet, animatePotSweep
+  renderOvalTable, animateDeal, animateCardFold, animateChipBet, animatePotSweep
 } from '../core/ui.js';
 
 export const meta = {
@@ -161,6 +161,7 @@ export const engine = (() => {
   }
 
   function fold() {
+    animateCardFold(0);
     state.phase = 'done';
     recordResult('lieng', 'loss');
     state.status = `You folded. Remaining bots split $${state.pot}.`;

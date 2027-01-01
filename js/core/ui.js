@@ -142,7 +142,6 @@ export function renderBrainLog() {
 
 function getFxLayer() {
   if (typeof document === 'undefined' || !document.body) return null;
-  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   let layer = document.getElementById('fx-layer');
   if (!layer) {
     layer = document.createElement('div');

@@ -158,12 +158,6 @@ body {
   .solitaire-col > .playing-card:not(:first-child) { margin-top: -46px; }
   .solitaire-col-tight > .playing-card:not(:first-child) { margin-top: -50px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .playing-card, .arena-switch, .table-shake, .table-win-glow, .toast-pop, .confetti-piece {
-    animation: none !important;
-    transition: none !important;
-  }
-}
 
 .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scrollbar-thin::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }

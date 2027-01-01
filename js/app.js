@@ -1,4 +1,4 @@
-// Grand Card Parlor — Modular ES Entry Point & 46-Game Registry
+// Grand Card Parlor — Modular ES Entry Point & 50-Game Registry
 // To add a new game: create js/games/<id>.js exporting { meta, engine }, import it below, and add it to GAME_ENTRIES.
 
 import { Sound } from './core/sound.js';
@@ -54,6 +54,10 @@ import * as spider from './games/spider.js';
 import * as tripeaks from './games/tripeaks.js';
 import * as pyramid from './games/pyramid.js';
 import * as yukon from './games/yukon.js';
+import * as explodingkittens from './games/explodingkittens.js';
+import * as loveletter from './games/loveletter.js';
+import * as coup from './games/coup.js';
+import * as sushigo from './games/sushigo.js';
 
 const GAME_ENTRIES = [
   // Casino & Poker
@@ -106,11 +110,17 @@ const GAME_ENTRIES = [
   { mod: spider, cat: 'solitaire' },
   { mod: tripeaks, cat: 'solitaire' },
   { mod: pyramid, cat: 'solitaire' },
-  { mod: yukon, cat: 'solitaire' }
+  { mod: yukon, cat: 'solitaire' },
+  // Party & Modern
+  { mod: explodingkittens, cat: 'party' },
+  { mod: loveletter, cat: 'party' },
+  { mod: coup, cat: 'party' },
+  { mod: sushigo, cat: 'party' }
 ];
 
 const CATEGORIES = [
-  { id: 'all', label: 'All (46)' },
+  { id: 'all', label: 'All (50)' },
+  { id: 'party', label: 'Party & Modern' },
   { id: 'casino', label: 'Casino & Poker' },
   { id: 'asian', label: 'Vietnamese & Asian' },
   { id: 'trick', label: 'Trick-Taking' },

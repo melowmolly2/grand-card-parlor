@@ -85,7 +85,7 @@ export const engine = (() => {
     const ls = state.trick.length ? state.trick[0].card.s : null;
     const legal = legalMoves(hand, ls);
     if (legal.length === 1) return { bestIdx: legal[0], evals: [{ idx: legal[0], card: hand[legal[0]], ev: 0 }] };
-    const WORLDS = 18;
+    const WORLDS = 64;
     const sizes = state.hands.map(h => h.length);
     const myTeam = seat % 2;
     const scores = new Float64Array(legal.length);
@@ -160,7 +160,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`Minibridge dealt: Contract ${state.contractLabel} (${nsHcp} HCP, target ${state.targetTricks} tricks).`);
     renderActiveGame();
-    state.timer = setTimeout(runBotStep, 500);
+    state.timer = setTimeout(runBotStep, 680);
   }
 
   function playCard(seat, idx) {
@@ -195,14 +195,14 @@ export const engine = (() => {
           state.turn = winner;
           state.status = (winner === 0 || winner === 2) ? `Your play from ${SEATS[winner]}.` : `${SEATS[winner]} to lead...`;
           renderActiveGame();
-          if (state.turn === 1 || state.turn === 3) state.timer = setTimeout(runBotStep, 420);
+          if (state.turn === 1 || state.turn === 3) state.timer = setTimeout(runBotStep, 640);
         }
       }, 600);
     } else {
       state.turn = (seat + 1) % 4;
       state.status = (state.turn === 0 || state.turn === 2) ? `Your play from ${SEATS[state.turn]}.` : `${SEATS[state.turn]} thinking...`;
       renderActiveGame();
-      if (state.turn === 1 || state.turn === 3) state.timer = setTimeout(runBotStep, 380);
+      if (state.turn === 1 || state.turn === 3) state.timer = setTimeout(runBotStep, 600);
     }
   }
 

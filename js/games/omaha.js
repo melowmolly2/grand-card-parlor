@@ -45,8 +45,8 @@ export const engine = (() => {
     return best;
   }
 
-  function estimateEquity(hole4, board, numOpp = 1, trials = 65) {
-    const tCount = numOpp >= 4 ? Math.min(trials, 28) : trials;
+  function estimateEquity(hole4, board, numOpp = 1, trials = 240) {
+    const tCount = numOpp >= 4 ? Math.min(trials, 120) : trials;
     const used = new Set([...hole4, ...board].map(c => `${c.r}${c.s}`));
     const rem = makeDeck(1).filter(c => !used.has(`${c.r}${c.s}`));
     let wins = 0, ties = 0;
@@ -77,7 +77,7 @@ export const engine = (() => {
     const halfPot = Math.max(20, Math.round(state.pot * 0.5 / 10) * 10);
     for (const b of active) {
       const seatIdx = state.bots.indexOf(b) + 1;
-      const eq = estimateEquity(b.cards, state.board, active.length, 45);
+      const eq = estimateEquity(b.cards, state.board, active.length, 180);
       if (state.toCall === 0 && (eq >= fair * 1.35 || (eq < fair * 0.7 && Math.random() < 0.14))) {
         const bet = eq >= fair * 1.7 ? Math.min(state.pot, halfPot * 2) : halfPot;
         state.pot += bet;
@@ -193,7 +193,7 @@ export const engine = (() => {
     Sound.chip();
     const active = state.bots.filter(b => !b.folded);
     for (const b of active) {
-      const eq = estimateEquity(b.cards, state.board, active.length, 45);
+      const eq = estimateEquity(b.cards, state.board, active.length, 180);
       const odds = raiseSize / (state.pot + raiseSize);
       if (eq < odds - 0.05) { b.folded = true; b.action = 'Folded'; }
       else { state.pot += raiseSize; b.action = `Called $${raiseSize}`; }
@@ -204,7 +204,7 @@ export const engine = (() => {
 
   function bestUserEV() {
     const activeCnt = Math.max(1, state.bots.filter(b => !b.folded).length);
-    const eq = estimateEquity(state.player, state.board, activeCnt, 60);
+    const eq = estimateEquity(state.player, state.board, activeCnt, 240);
     const callEV = eq * (state.pot + state.toCall) - state.toCall;
     const betSz = Math.max(40, Math.round(state.pot * 0.75 / 10) * 10);
     const raiseEV = 0.25 * state.pot + 0.75 * (eq * (state.pot + (state.toCall + betSz) * (activeCnt + 1)) - (state.toCall + betSz));

@@ -107,7 +107,7 @@ export const engine = (() => {
       }
       state.message = `${NAMES[state.leadSeat]} leads with 2♣.`;
       updateBrain(); renderActiveGame();
-      if (state.turnSeat !== 0) setTimeout(botStep, 380);
+      if (state.turnSeat !== 0) setTimeout(botStep, 620);
     }
 
     function legalFor(hand, trick, trickNum, heartsBroken) {
@@ -176,8 +176,8 @@ export const engine = (() => {
       const legals = legalIndices(seat);
       if (legals.length === 1) return { idx: legals[0], evals: [{ card: hand[legals[0]], evPts: 0 }] };
 
-      const WORLDS = 24;
-      const LOOKAHEAD_TRICKS = Math.min(4, 13 - state.trickNum);
+      const WORLDS = 80;
+      const LOOKAHEAD_TRICKS = Math.min(6, 13 - state.trickNum);
       const handSizes = state.hands.map(h => h.length);
       const totals = new Float64Array(legals.length);
 
@@ -246,7 +246,7 @@ export const engine = (() => {
       if (state.trick.length < 4) {
         state.turnSeat = (seat + 1) % 4;
         updateBrain(); renderActiveGame();
-        if (state.turnSeat !== 0) setTimeout(botStep, 340);
+        if (state.turnSeat !== 0) setTimeout(botStep, 580);
       } else {
         renderActiveGame();
         setTimeout(resolveTrick, 720);
@@ -282,7 +282,7 @@ export const engine = (() => {
       }
       state.message = `${NAMES[winT.seat]} won the trick and leads next.`;
       updateBrain(); renderActiveGame();
-      if (state.turnSeat !== 0) setTimeout(botStep, 380);
+      if (state.turnSeat !== 0) setTimeout(botStep, 620);
     }
 
     function botStep() {

@@ -172,8 +172,8 @@ export const engine = (() => {
       const legals = legalIndices(seat);
       if (legals.length === 1) return { idx: legals[0], evals: [{ card: hand[legals[0]], evUtil: 0 }] };
 
-      const WORLDS = 24;
-      const LOOKAHEAD = Math.min(4, 13 - state.trickNum);
+      const WORLDS = 80;
+      const LOOKAHEAD = Math.min(6, 13 - state.trickNum);
       const handSizes = state.hands.map(h => h.length);
       const totals = new Float64Array(legals.length);
 
@@ -226,7 +226,7 @@ export const engine = (() => {
       if (state.trick.length < 4) {
         state.turnSeat = (seat + 1) % 4;
         updateBrain(); renderActiveGame();
-        if (state.turnSeat !== 0) setTimeout(botStep, 330);
+        if (state.turnSeat !== 0) setTimeout(botStep, 580);
       } else {
         renderActiveGame();
         setTimeout(resolveTrick, 700);
@@ -243,7 +243,7 @@ export const engine = (() => {
       if (state.trickNum >= 13) { scoreRound(); return; }
       state.message = `${NAMES[win.seat]} won the trick and leads next.`;
       updateBrain(); renderActiveGame();
-      if (state.turnSeat !== 0) setTimeout(botStep, 360);
+      if (state.turnSeat !== 0) setTimeout(botStep, 620);
     }
 
     function scoreRound() {

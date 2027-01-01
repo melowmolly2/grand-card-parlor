@@ -120,7 +120,7 @@ export const engine = (() => {
     const legal = legalMoves(hand, leadSuit, state.trump);
     if (legal.length === 1) return { bestIdx: legal[0], evals: [{ idx: legal[0], card: hand[legal[0]], ev: 0 }] };
 
-    const WORLDS = 24;
+    const WORLDS = 80;
     const handSizes = state.hands.map(h => h.length);
     const myTeam = seat % 2;
     const scores = new Float64Array(legal.length);

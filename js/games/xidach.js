@@ -64,7 +64,7 @@ export const engine = (() => {
     if (cur.total < 16) return { hitEV: 0.25, standEV: -1, best: 'Hit (Required < 16)' };
 
     // Estimate Stand EV vs Hit EV via 200-trial exact deck rollout
-    const TRIALS = 160;
+    const TRIALS = 800;
     let standSum = 0, hitSum = 0;
     for (let t = 0; t < TRIALS; t++) {
       // Simulate dealer from unseen deck

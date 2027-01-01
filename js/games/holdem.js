@@ -68,7 +68,7 @@ export const engine = (() => {
     return best;
   }
 
-  function mcEquityMulti(hole, board, numOpp, trials = 120) {
+  function mcEquityMulti(hole, board, numOpp, trials = 600) {
     const used = new Set([...hole, ...board].map(c => `${c.r}${c.s}`));
     const rem = makeDeck(1).filter(c => !used.has(`${c.r}${c.s}`));
     const needBoard = 5 - board.length;
@@ -99,7 +99,7 @@ export const engine = (() => {
     const activeOpp = Math.max(1, state.seats.filter(x => x.idx !== seatIdx && !x.folded).length);
     const toCall = Math.max(0, state.currentBet - s.bet);
     const callAmt = Math.min(toCall, s.stack);
-    const eq = mcEquityMulti(s.hand, state.board, activeOpp, activeOpp >= 4 ? 80 : 120);
+    const eq = mcEquityMulti(s.hand, state.board, activeOpp, activeOpp >= 4 ? 420 : 600);
     const pot = state.pot;
     const potOdds = callAmt > 0 ? callAmt / (pot + callAmt) : 0;
 
@@ -257,7 +257,7 @@ export const engine = (() => {
     state.message = `${survivors.length} players remaining (${state.seats[sbIdx].name} SB, ${state.seats[bbIdx].name} BB). ${state.seats[state.turn].name} to act.`;
     pushLog(`Hold'em (${survivors.length} active) dealt. Blinds $10/$20.`);
     renderActiveGame();
-    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 420);
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 760);
   }
 
   function advanceStreet() {
@@ -302,7 +302,7 @@ export const engine = (() => {
     state.turn = nextAbleSeat(state.button);
     state.message = `${state.street.toUpperCase()} dealt. ${state.seats[state.turn].name} to act.`;
     renderActiveGame();
-    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 420);
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 760);
   }
 
   function doShowdown() {
@@ -388,7 +388,7 @@ export const engine = (() => {
     if (state.turn === -1) { advanceStreet(); return; }
     state.message = `${state.seats[state.turn].name} to act...`;
     renderActiveGame();
-    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 360);
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 680);
   }
 
   function runBotTurn() {
@@ -412,7 +412,7 @@ export const engine = (() => {
     const toCall = Math.max(0, state.currentBet - my.bet);
     const potOdds = toCall > 0 ? ((toCall / (state.pot + toCall)) * 100).toFixed(1) : '0.0';
     const eq = (!my.eliminated && !my.folded && my.hand.length === 2)
-      ? (mcEquityMulti(my.hand, state.board, activeOpp, 90) * 100).toFixed(1)
+      ? (mcEquityMulti(my.hand, state.board, activeOpp, 360) * 100).toFixed(1)
       : (my.eliminated ? 'Locked Out' : 'Folded');
     const bInfo = state.lastBotAnalysis;
     setBrainMetrics(`

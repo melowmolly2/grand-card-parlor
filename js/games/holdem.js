@@ -186,6 +186,28 @@ export const engine = (() => {
       }
     }
 
+    function refundUncalledExcess() {
+      if (state.pBet > state.bBet && state.bStack === 0) {
+        const excess = state.pBet - state.bBet;
+        state.pStack += excess;
+        state.pot -= excess;
+        state.pBet = state.bBet;
+      } else if (state.bBet > state.pBet && state.pStack === 0) {
+        const excess = state.bBet - state.pBet;
+        state.bStack += excess;
+        state.pot -= excess;
+        state.bBet = state.pBet;
+      }
+    }
+
+    function streetClosed() {
+      if (state.actedThisStreet < 2) return false;
+      if (state.pBet === state.bBet) return true;
+      if (state.pStack === 0 && state.bBet >= state.pBet) return true;
+      if (state.bStack === 0 && state.pBet >= state.bBet) return true;
+      return false;
+    }
+
     function nextStreet() {
       state.pBet = 0; state.bBet = 0; state.actedThisStreet = 0;
       if (state.street === 'preflop') { state.street = 'flop'; state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop()); }
@@ -293,13 +315,19 @@ export const engine = (() => {
       }
       if (dec.action === 'check') {
         Sound.click(); state.bRangeBias -= 0.4; state.actedThisStreet++; state.message = 'Bot checks.';
-      } else if (dec.action === 'call') {
-        Sound.chip(); state.bRangeBias += 0.3; postBet('bot', toCall); state.actedThisStreet++; state.message = `Bot calls $${toCall}.`;
+      } else if (dec.action === 'call' || state.pStack === 0) {
+        Sound.chip(); state.bRangeBias += 0.3; const paid = Math.min(toCall, state.bStack); postBet('bot', paid); state.actedThisStreet++; state.message = `Bot calls $${paid}.`;
       } else {
-        Sound.chip(); state.bRangeBias += 1.1; postBet('bot', dec.raiseAmt); state.actedThisStreet = 1; state.message = `Bot ${toCall > 0 ? 'raises' : 'bets'} $${dec.raiseAmt}.`;
+        Sound.chip();
+        const maxEffective = toCall + state.pStack;
+        const actualAmt = Math.min(dec.raiseAmt, maxEffective);
+        const isRaise = actualAmt > toCall;
+        state.bRangeBias += 1.1; postBet('bot', actualAmt);
+        state.actedThisStreet = isRaise ? 1 : state.actedThisStreet + 1;
+        state.message = isRaise ? `Bot ${toCall > 0 ? 'raises' : 'bets'} $${actualAmt}.` : `Bot calls $${actualAmt}.`;
       }
 
-      if (state.actedThisStreet >= 2 && state.pBet === state.bBet) nextStreet();
+      if (streetClosed()) { refundUncalledExcess(); nextStreet(); }
       else { state.turn = 'player'; updateBrain(); renderActiveGame(); }
     }
 
@@ -317,12 +345,15 @@ export const engine = (() => {
         Sound.chip(); state.pRangeBias += 0.35; postBet('player', toCall); state.actedThisStreet++;
       } else if (type === 'bet') {
         Sound.chip();
-        const total = Math.min(state.pStack, toCall + extraAmt);
+        const maxEffective = toCall + state.bStack;
+        const total = Math.min(state.pStack, toCall + extraAmt, maxEffective);
+        const isRaise = total > toCall;
         state.pRangeBias += (extraAmt >= state.pot * 0.8 ? 1.4 : 0.9);
-        postBet('player', total); state.actedThisStreet = 1;
+        postBet('player', total);
+        state.actedThisStreet = isRaise ? 1 : state.actedThisStreet + 1;
       }
 
-      if (state.actedThisStreet >= 2 && state.pBet === state.bBet) nextStreet();
+      if (streetClosed()) { refundUncalledExcess(); nextStreet(); }
       else {
         state.turn = 'bot';
         state.message = 'Bot computing Bayesian range-weighted $EV...';

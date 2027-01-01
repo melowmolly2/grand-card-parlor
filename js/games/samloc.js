@@ -12,14 +12,15 @@ export const meta = {
   name: 'Sâm Lốc',
   icon: '🌪️',
   badge: 'Tempo & Báo Sâm EV',
-  sub: '10-card Northern Vietnamese climbing game · No suit tie-breaks',
-  algo: 'Tempo / Control EV Solver + Opening Báo Sâm Unstoppable-Line Probability',
-  rules: '4 players get 10 cards each. Rank order: 3 (low) → A → 2 (high), with NO suit hierarchy (you must strictly beat the rank). Valid combos: Single, Pair, Triple, Straight (3+ cards, A-2-3 valid, no 2-high wrap), and Quads (beats any single 2). You cannot finish on a 2 (Thối 2). Declare Báo Sâm on turn 1 if you think nobody can block your run!'
+  sub: '2–5 player 10-card Northern Vietnamese climbing game · No suit tie-breaks',
+  algo: 'Tempo / Control EV Solver + Opening Báo Sâm Unstoppable-Line Probability (2P–5P)',
+  rules: '2 to 5 players get 10 cards each. Rank order: 3 (low) → A → 2 (high), with NO suit hierarchy (you must strictly beat the rank). Valid combos: Single, Pair, Triple, Straight (3+ cards, A-2-3 valid, no 2-high wrap), and Quads (beats any single 2). You cannot finish on a 2 (Thối 2). Declare Báo Sâm on turn 1 if you think nobody can block your run!'
 };
 
 export const engine = (() => {
-  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot'];
+  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot', 'Bot 4'];
   const state = {
+    playerCount: 4,
     hands: [[], [], [], []],
     selected: new Set(),
     turn: 0,
@@ -27,7 +28,7 @@ export const engine = (() => {
     passed: new Set(),
     baoSamSeat: null,
     phase: 'idle', // idle | bao | play | done
-    status: 'Click New Deal to play Sâm Lốc.',
+    status: 'Choose 2P–5P and click New Deal to play Sâm Lốc.',
     timer: null
   };
 
@@ -140,19 +141,20 @@ export const engine = (() => {
   function newDeal() {
     clearTimeout(state.timer);
     clearHint();
+    const n = state.playerCount;
     const deck = makeDeck(1);
-    state.hands = [[], [], [], []];
-    for (let i = 0; i < 10; i++) for (let s = 0; s < 4; s++) state.hands[s].push(deck.pop());
-    for (let s = 0; s < 4; s++) state.hands[s] = sortSam(state.hands[s]);
+    state.hands = Array.from({ length: n }, () => []);
+    for (let i = 0; i < 10; i++) for (let s = 0; s < n; s++) state.hands[s].push(deck.pop());
+    for (let s = 0; s < n; s++) state.hands[s] = sortSam(state.hands[s]);
     state.selected = new Set();
     state.lastPlay = null;
     state.passed = new Set();
     state.baoSamSeat = null;
     state.turn = 0;
     state.phase = 'bao';
-    state.status = 'Opening phase: Declare Báo Sâm (go first, must sweep unblocked) or Normal Play.';
+    state.status = `${n}P Sâm Lốc: Declare Báo Sâm (go first, must sweep unblocked) or Normal Play.`;
     Sound.card();
-    pushLog('Sâm Lốc dealt (10 cards each).');
+    pushLog(`Sâm Lốc (${n}P) dealt (10 cards each).`);
     renderActiveGame();
   }
 
@@ -210,9 +212,10 @@ export const engine = (() => {
   }
 
   function advanceTurn() {
-    let next = (state.turn + 1) % 4;
+    const n = state.playerCount;
+    let next = (state.turn + 1) % n;
     let guard = 0;
-    while (state.passed.has(next) && guard < 4) { next = (next + 1) % 4; guard++; }
+    while (state.passed.has(next) && guard < n) { next = (next + 1) % n; guard++; }
     if (state.lastPlay && next === state.lastPlay.seat) {
       state.passed.clear();
       state.lastPlay = null;
@@ -271,6 +274,7 @@ export const engine = (() => {
 
   function onAction(act, idx) {
     if (act === 'sl-new') newDeal();
+    else if (act === 'sl-seats') { state.playerCount = Number(idx); newDeal(); }
     else if (act === 'sl-bao') startPlay(0);
     else if (act === 'sl-normal') startPlay(null);
     else if (act === 'sl-toggle' && state.phase === 'play' && state.turn === 0) {
@@ -292,10 +296,13 @@ export const engine = (() => {
   }
 
   function render() {
-    const seatsHtml = [1, 2, 3].map(s => `
+    const seatPills = [2, 3, 4, 5].map(n => `<button data-action="sl-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
+    const botGrid = botSeats.length <= 3 ? `grid-cols-${botSeats.length}` : 'grid-cols-2 sm:grid-cols-4';
+    const seatsHtml = botSeats.map(s => `
       <div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-3 text-center text-xs">
         <div class="font-bold text-slate-200">${SEATS[s]}</div>
-        <div class="text-slate-400">${state.hands[s].length} cards ${state.passed.has(s) ? '· Passed' : ''}</div>
+        <div class="text-slate-400">${(state.hands[s] || []).length} cards ${state.passed.has(s) ? '· Passed' : ''}</div>
       </div>
     `).join('');
 
@@ -303,10 +310,13 @@ export const engine = (() => {
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="text-sm font-medium text-emerald-100">${state.status}</div>
-          <button data-action="sl-new" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">New Deal</button>
+          <div class="flex items-center gap-1.5">
+            ${seatPills}
+            <button data-action="sl-new" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">New Deal</button>
+          </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-2">${seatsHtml}</div>
+        <div class="grid ${botGrid} gap-2">${seatsHtml}</div>
 
         <div class="flex flex-col items-center justify-center gap-3 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
           ${state.lastPlay

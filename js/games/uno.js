@@ -10,13 +10,13 @@ export const meta = {
   name: 'UNO',
   icon: '🌈',
   badge: 'Deck-EV & Color Control',
-  sub: '4-player action shedding · Skip, Reverse, +2, Wild & +4',
-  algo: 'Remaining-Deck EV + Color-Control & Attack-Timing Solver',
-  rules: 'Match the top discard by Color or Symbol/Number, or play a Wild / Wild +4. Action cards: Skip (next loses turn), Reverse (flips direction), +2 (next draws 2 & skipped), Wild +4 (choose color, next draws 4). First player to 0 cards wins!'
+  sub: '2–8 player action shedding · Skip, Reverse, +2, Wild & +4',
+  algo: 'Remaining-Deck EV + Color-Control & Attack-Timing Solver (2P–8P)',
+  rules: '2 to 8 players match the top discard by Color or Symbol/Number, or play a Wild / Wild +4. Action cards: Skip (next loses turn), Reverse (flips direction), +2 (next draws 2 & skipped), Wild +4 (choose color, next draws 4). First player to 0 cards wins!'
 };
 
 export const engine = (() => {
-  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot'];
+  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot', 'Bot 4', 'Bot 5', 'Bot 6', 'Bot 7'];
   const COLORS = ['R', 'Y', 'G', 'B'];
   const COLOR_NAMES = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
 
@@ -30,7 +30,7 @@ export const engine = (() => {
     dir: 1,
     pendingWild: null,
     phase: 'idle', // idle | play | pickColor | done
-    status: 'Choose 2P / 3P / 4P and click New Game to deal UNO!',
+    status: 'Choose 2P–8P and click New Game to deal UNO!',
     timer: null
   };
 
@@ -244,8 +244,9 @@ export const engine = (() => {
 
   function render() {
     const top = state.discard[state.discard.length - 1];
-    const seatPills = [2, 3, 4].map(n => `<button data-action="uno-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const seatPills = [2, 3, 4, 6, 8].map(n => `<button data-action="uno-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
     const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
+    const botGrid = botSeats.length <= 3 ? `grid-cols-${botSeats.length}` : 'grid-cols-2 sm:grid-cols-4';
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -256,7 +257,7 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-${botSeats.length} gap-2 text-center text-xs">
+        <div class="grid ${botGrid} gap-2 text-center text-xs">
           ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="${(state.hands[s] || []).length === 1 ? 'text-rose-400 font-bold' : 'text-slate-400'}">${(state.hands[s] || []).length} cards ${(state.hands[s] || []).length === 1 ? '· UNO!' : ''}</div></div>`).join('')}
         </div>
 

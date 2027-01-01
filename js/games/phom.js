@@ -14,14 +14,15 @@ export const meta = {
   name: 'Phỏm (Tá Lả)',
   icon: '🎴',
   badge: 'Deadwood DFS + EV',
-  sub: '4-player Vietnamese rummy · Eat (Ăn), Hạ phỏm, Gửi bài & Ù',
-  algo: 'Exact Bitmask Min-Deadwood DFS + Unseen-Deck Eat/Discard EV + Feed Avoidance',
-  rules: 'Each player gets 9 cards (first player gets 10 and discards first). Over 4 rounds, draw from stock or Eat (Ăn) the previous player\'s discard if it completes a Phỏm (3+ set or 3+ suited run), then discard 1 card. Zero deadwood = instant Ù win! After 4 rounds, players lay down melds (Hạ phỏm), lay off deadwood onto existing melds (Gửi bài), and lowest deadwood wins (0 melds = Móm, last place).'
+  sub: '2–4 player Vietnamese rummy · Eat (Ăn), Hạ phỏm, Gửi bài & Ù',
+  algo: 'Exact Bitmask Min-Deadwood DFS + Unseen-Deck Eat/Discard EV + Feed Avoidance (2P–4P)',
+  rules: '2 to 4 players get 9 cards (first player gets 10 and discards first). Over 4 rounds, draw from stock or Eat (Ăn) the previous player\'s discard if it completes a Phỏm (3+ set or 3+ suited run), then discard 1 card. Zero deadwood = instant Ù win! After 4 rounds, players lay down melds (Hạ phỏm), lay off deadwood onto existing melds (Gửi bài), and lowest deadwood wins (0 melds = Móm, last place).'
 };
 
 export const engine = (() => {
   const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot'];
   const state = {
+    playerCount: 4,
     hands: [[], [], [], []],
     eaten: [[], [], [], []], // cards eaten by each seat (must stay in melds)
     discards: [[], [], [], []],
@@ -30,7 +31,7 @@ export const engine = (() => {
     phase: 'idle', // idle | draw | discard | done
     round: 1,
     lastDiscard: null, // { seat, card }
-    status: 'Click New Round to deal Phỏm (Tá Lả).',
+    status: 'Choose 2P / 3P / 4P and click New Round to deal Phỏm (Tá Lả).',
     results: null,
     timer: null
   };
@@ -141,7 +142,7 @@ export const engine = (() => {
 
   function evaluateDiscardEV(seat, hand) {
     const req = new Set(state.eaten[seat].map(c => c.id));
-    const nextSeat = (seat + 1) % 4;
+    const nextSeat = (seat + 1) % state.playerCount;
     const nextEaten = state.eaten[nextSeat];
     const evals = [];
 
@@ -201,22 +202,23 @@ export const engine = (() => {
   function startRound() {
     clearTimeout(state.timer);
     clearHint();
+    const n = state.playerCount;
     const deck = makeDeck(1);
-    state.hands = [[], [], [], []];
-    state.eaten = [[], [], [], []];
-    state.discards = [[], [], [], []];
-    for (let i = 0; i < 9; i++) for (let s = 0; s < 4; s++) state.hands[s].push(deck.pop());
+    state.hands = Array.from({ length: n }, () => []);
+    state.eaten = Array.from({ length: n }, () => []);
+    state.discards = Array.from({ length: n }, () => []);
+    for (let i = 0; i < 9; i++) for (let s = 0; s < n; s++) state.hands[s].push(deck.pop());
     state.hands[0].push(deck.pop()); // You go first with 10 cards
-    for (let s = 0; s < 4; s++) state.hands[s] = sortHandByRank(state.hands[s]);
+    for (let s = 0; s < n; s++) state.hands[s] = sortHandByRank(state.hands[s]);
     state.stock = deck;
     state.turn = 0;
     state.round = 1;
     state.lastDiscard = null;
     state.results = null;
     state.phase = 'discard';
-    state.status = 'You have 10 cards. Click a card to discard and start Round 1.';
+    state.status = `${n}P Phỏm: You have 10 cards. Click a card to discard and start Round 1.`;
     Sound.card();
-    pushLog('Phỏm dealt: 10 cards to You, 9 each to bots (4 rounds).');
+    pushLog(`Phỏm (${n}P) dealt: 10 cards to You, 9 each to bots (4 rounds).`);
     renderActiveGame();
   }
 
@@ -233,14 +235,16 @@ export const engine = (() => {
   function finishRound(uWinner = null) {
     clearTimeout(state.timer);
     state.phase = 'done';
-    const solutions = [0, 1, 2, 3].map(s => bestPhomMelds(state.hands[s], new Set(state.eaten[s].map(c => c.id))));
+    const n = state.playerCount;
+    const seatIdxs = Array.from({ length: n }, (_, s) => s);
+    const solutions = seatIdxs.map(s => bestPhomMelds(state.hands[s], new Set(state.eaten[s].map(c => c.id))));
 
     // Gửi bài (lay off deadwood onto any player who has melds)
     const allMelds = [];
     solutions.forEach((sol, s) => sol.melds.forEach(m => allMelds.push({ owner: s, cards: m })));
-    const laidOff = [[], [], [], []];
+    const laidOff = Array.from({ length: n }, () => []);
     if (uWinner === null) {
-      for (let s = 0; s < 4; s++) {
+      for (let s = 0; s < n; s++) {
         if (solutions[s].melds.length === 0) continue; // Móm players cannot gửi bài
         const kept = [];
         for (const c of solutions[s].deadwood) {
@@ -260,7 +264,7 @@ export const engine = (() => {
       }
     }
 
-    const ranking = [0, 1, 2, 3].map(s => ({
+    const ranking = seatIdxs.map(s => ({
       seat: s,
       name: SEATS[s],
       melds: solutions[s].melds,
@@ -294,7 +298,7 @@ export const engine = (() => {
       finishRound(null);
       return;
     }
-    state.turn = (seat + 1) % 4;
+    state.turn = (seat + 1) % state.playerCount;
     state.round = Math.min(4, state.discards[state.turn].length + 1);
     state.phase = 'draw';
     if (state.turn === 0) {
@@ -426,6 +430,7 @@ export const engine = (() => {
 
   function onAction(act, idx) {
     if (act === 'phom-new') startRound();
+    else if (act === 'phom-seats') { state.playerCount = Number(idx); startRound(); }
     else if (act === 'phom-draw' && state.turn === 0 && state.phase === 'draw') doDraw(0);
     else if (act === 'phom-eat' && state.turn === 0 && state.phase === 'draw' && canEatCard(0, state.lastDiscard?.card)) doEat(0);
     else if (act === 'phom-discard' && state.turn === 0 && state.phase === 'discard') doDiscard(0, idx);
@@ -437,14 +442,16 @@ export const engine = (() => {
     const eatenIds = new Set(state.eaten[0].map(c => c.id));
     const canEat = state.turn === 0 && state.phase === 'draw' && state.lastDiscard && canEatCard(0, state.lastDiscard.card);
 
-    const seatsHtml = [1, 2, 3].map(s => `
+    const seatPills = [2, 3, 4].map(n => `<button data-action="phom-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
+    const seatsHtml = botSeats.map(s => `
       <div class="bg-slate-950/60 border ${state.turn === s && state.phase !== 'done' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl p-2.5">
         <div class="flex justify-between items-center text-xs mb-1">
           <span class="font-bold text-slate-200">${SEATS[s]}</span>
-          <span class="text-slate-400">${state.hands[s].length} cards · Eaten: ${state.eaten[s].length}</span>
+          <span class="text-slate-400">${(state.hands[s] || []).length} cards · Eaten: ${(state.eaten[s] || []).length}</span>
         </div>
         <div class="flex flex-wrap gap-1 min-h-[30px]">
-          ${state.discards[s].length
+          ${(state.discards[s] || []).length
             ? state.discards[s].map(c => `<span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-xs font-bold ${isRed(c) ? 'text-rose-400' : 'text-slate-200'}">${cardName(c)}</span>`).join('')
             : '<span class="text-[11px] text-slate-500 italic">No discards</span>'}
         </div>
@@ -484,13 +491,14 @@ export const engine = (() => {
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="text-sm font-medium text-emerald-100">${state.status}</div>
-          <div class="flex items-center gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            ${seatPills}
             <span class="px-2.5 py-1 rounded-full bg-slate-950/70 border border-emerald-500/30">Round <strong class="text-amber-300">${state.round}/4</strong></span>
             <span class="px-2.5 py-1 rounded-full bg-slate-950/70 border border-emerald-500/30">Stock <strong>${state.stock.length}</strong></span>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${seatsHtml}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-${botSeats.length} gap-2.5">${seatsHtml}</div>
 
         <div class="flex flex-wrap items-center justify-center gap-4 py-2 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
           <div class="flex flex-col items-center gap-1">

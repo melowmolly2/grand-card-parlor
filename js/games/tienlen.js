@@ -15,10 +15,10 @@ export const meta = {
       name: 'Tiến Lên',
       icon: '🐉',
       badge: 'Combo-Turns EV',
-      sub: 'Tiến Lên Miền Nam (4-Player) • 3♠ Leads • 2s & Bombs (Tứ Quý / 3 Đôi Thông)',
-      algo: 'Min-Turn Combo Partition + Control-Card EV',
+      sub: 'Tiến Lên Miền Nam (2–4 Players) • 3♠ / Lowest Leads • 2s & Bombs (Tứ Quý / 3 Đôi Thông)',
+      algo: 'Min-Turn Combo Partition + Control-Card EV (2P–4P)',
       rules: `
-        <p><strong>Rules:</strong> 4 players, 13 cards each. Rank order 3 &lt; 4 &lt; ... &lt; A &lt; 2; Suit order ♠ &lt; ♣ &lt; ♦ &lt; ♥. Play Singles, Pairs, Triples, Straights (3+, no 2s), or Bombs (Four-of-a-Kind / 3 Consecutive Pairs) to beat the table combo. Tứ Quý (Quad) chops a single 2 or pair of 2s; 3 Đôi Thông chops a single 2.</p>
+        <p><strong>Rules:</strong> 2, 3, or 4 players, 13 cards each. Rank order 3 &lt; 4 &lt; ... &lt; A &lt; 2; Suit order ♠ &lt; ♣ &lt; ♦ &lt; ♥. Play Singles, Pairs, Triples, Straights (3+, no 2s), or Bombs (Four-of-a-Kind / 3 Consecutive Pairs) to beat the table combo. Tứ Quý (Quad) chops a single 2 or pair of 2s; 3 Đôi Thông chops a single 2.</p>
         <p><strong>EV-Maximizing Bot:</strong> Decomposes its hand into minimum-turn combo partitions, enumerates every legal response, and scores each move by remaining turn count + control-card retention (saving 2s and bombs until an opponent threatens to go out).</p>
       `
     };
@@ -136,6 +136,7 @@ export const engine = (() => {
     }
 
     const state = {
+      playerCount: 4,
       hands: [[], [], [], []],
       selected: [],
       tableCards: [],
@@ -146,28 +147,37 @@ export const engine = (() => {
       firstTurnOfGame: true,
       lastEval: '',
       phase: 'idle', // idle | play | done
-      message: 'Deal Tiến Lên Miền Nam (4 players, 13 cards each).'
+      message: 'Choose 2P / 3P / 4P and Deal Tiến Lên Miền Nam (13 cards each).',
+      timer: null
     };
 
     function deal() {
+      clearTimeout(state.timer);
       clearHint(); Sound.card();
+      const n = state.playerCount;
       const d = makeDeck(1);
-      state.hands = [0,1,2,3].map(i => sortTL(d.slice(i*13, (i+1)*13)));
+      state.hands = Array.from({ length: n }, (_, i) => sortTL(d.slice(i * 13, (i + 1) * 13)));
       state.selected = [];
       state.tableCards = [];
       state.tableCombo = null;
       state.tableOwner = -1;
-      state.passed = [false, false, false, false];
+      state.passed = Array(n).fill(false);
       state.firstTurnOfGame = true;
       state.lastEval = '';
       state.phase = 'play';
-      // 3♠ leads first
-      for (let s = 0; s < 4; s++) {
-        if (state.hands[s].some(c => c.r === 3 && c.s === 'S')) { state.turnSeat = s; break; }
+      // 3♠ leads first if dealt, otherwise holder of the lowest card leads
+      let starter = 0, minPow = Infinity, has3S = false;
+      for (let s = 0; s < n; s++) {
+        if (state.hands[s].some(c => c.r === 3 && c.s === 'S')) { starter = s; has3S = true; break; }
+        const p = tlPower(state.hands[s][0]);
+        if (p < minPow) { minPow = p; starter = s; }
       }
-      state.message = `${NAMES[state.turnSeat]} holds 3♠ and leads!`;
+      state.turnSeat = starter;
+      state.message = has3S
+        ? `${n}P Tiến Lên: ${NAMES[state.turnSeat]} holds 3♠ and leads!`
+        : `${n}P Tiến Lên: ${NAMES[state.turnSeat]} holds lowest card (${cardName(state.hands[starter][0])}) and leads!`;
       updateBrain(); renderActiveGame();
-      if (state.turnSeat !== 0) setTimeout(botStep, 450);
+      if (state.turnSeat !== 0) state.timer = setTimeout(botStep, 450);
     }
 
     function chooseOptimalTL(seat) {
@@ -209,19 +219,20 @@ export const engine = (() => {
     }
 
     function advanceTurn() {
-      let next = (state.turnSeat + 1) % 4;
+      const n = state.playerCount;
+      let next = (state.turnSeat + 1) % n;
       let loops = 0;
-      while (state.passed[next] && loops < 4) { next = (next + 1) % 4; loops++; }
+      while (state.passed[next] && loops < n) { next = (next + 1) % n; loops++; }
       // If everyone else passed back to tableOwner, reset trick!
       if (next === state.tableOwner) {
         state.tableCards = [];
         state.tableCombo = null;
-        state.passed = [false, false, false, false];
+        state.passed = Array(n).fill(false);
         state.message = `${NAMES[next]} won the round and leads freely!`;
       }
       state.turnSeat = next;
       updateBrain(); renderActiveGame();
-      if (state.phase === 'play' && state.turnSeat !== 0) setTimeout(botStep, 420);
+      if (state.phase === 'play' && state.turnSeat !== 0) state.timer = setTimeout(botStep, 420);
     }
 
     function applyPlay(seat, idxs) {
@@ -299,10 +310,11 @@ export const engine = (() => {
     }
 
     function render() {
-      const seatBar = NAMES.map((n, i) => `
+      const seatPills = [2, 3, 4].map(n => `<button data-action="tl-seats" data-val="${n}" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+      const seatBar = Array.from({ length: state.playerCount }, (_, i) => `
         <div class="px-2 py-1 rounded-lg ${i === state.turnSeat && state.phase === 'play' ? 'bg-amber-500/20 border border-amber-400/60' : 'bg-slate-950/60 border border-slate-800'} text-center">
-          <div class="text-[10px] text-slate-300 font-semibold">${n}</div>
-          <div class="text-xs font-bold ${state.passed[i] ? 'text-slate-500 line-through' : 'text-white'}">${state.hands[i].length} cards</div>
+          <div class="text-[10px] text-slate-300 font-semibold">${NAMES[i]}</div>
+          <div class="text-xs font-bold ${state.passed[i] ? 'text-slate-500 line-through' : 'text-white'}">${(state.hands[i] || []).length} cards</div>
         </div>
       `).join('');
 
@@ -320,7 +332,8 @@ export const engine = (() => {
       })).join('');
 
       return `
-        <div class="grid grid-cols-4 gap-2 border-b border-emerald-500/20 pb-3">${seatBar}</div>
+        <div class="flex items-center justify-end gap-1.5 mb-2">${seatPills}</div>
+        <div class="grid grid-cols-${state.playerCount} gap-2 border-b border-emerald-500/20 pb-3">${seatBar}</div>
         <div class="my-5 flex flex-col items-center justify-center gap-3 min-h-[150px]">
           <div class="text-xs text-emerald-100 font-medium text-center">${state.message}</div>
           <div class="flex items-center justify-center card-overlap">
@@ -347,6 +360,7 @@ export const engine = (() => {
 
     function onAction(action, val, idx) {
       if (action === 'tl-deal') deal();
+      else if (action === 'tl-seats') { state.playerCount = Number(idx !== undefined ? idx : val) || 4; deal(); }
       else if (action === 'tl-sel') {
         const i = Number(idx);
         const pos = state.selected.indexOf(i);

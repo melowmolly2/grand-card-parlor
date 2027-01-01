@@ -12,13 +12,13 @@ export const meta = {
   name: 'President (Daifugō)',
   icon: '👑',
   badge: 'Revolution & Tempo EV',
-  sub: '4-player climbing game · 4-of-a-kind triggers Revolution (flips ranks!)',
-  algo: 'Tempo & Pair-Preservation EV Solver (Revolution-Aware Rank Inversion)',
-  rules: '4 players get 13 cards. Normal rank order: 3 (low) → A → 2 (high). Play a Single, Pair, Triple, or Quad of the same rank beating the previous play (same count). Playing a 4-of-a-kind triggers a REVOLUTION, flipping rank order so 3 is highest and 2 is lowest! First to empty their hand becomes President!'
+  sub: '2–6 player climbing game · 4-of-a-kind triggers Revolution (flips ranks!)',
+  algo: 'Tempo & Pair-Preservation EV Solver (Revolution-Aware Rank Inversion, 2P–6P)',
+  rules: '2 to 6 players split the 52-card deck evenly. Normal rank order: 3 (low) → A → 2 (high). Play a Single, Pair, Triple, or Quad of the same rank beating the previous play (same count). Playing a 4-of-a-kind triggers a REVOLUTION, flipping rank order so 3 is highest and 2 is lowest! First to empty their hand becomes President!'
 };
 
 export const engine = (() => {
-  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot'];
+  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot', 'Bot 4', 'Bot 5'];
   const state = {
     playerCount: 4,
     hands: [[], [], [], []],
@@ -28,7 +28,7 @@ export const engine = (() => {
     passed: new Set(),
     revolution: false,
     phase: 'idle',
-    status: 'Choose 2P / 3P / 4P and click New Deal to play President.',
+    status: 'Choose 2P–6P and click New Deal to play President.',
     timer: null
   };
 
@@ -93,7 +93,7 @@ export const engine = (() => {
     state.phase = 'play';
     state.status = 'Your lead! Select 1–4 cards of the same rank and Play.';
     Sound.card();
-    pushLog('President (Daifugō) dealt (13 cards each).');
+    pushLog(`President (${state.playerCount}P) dealt (${perPlayer} cards each).`);
     renderActiveGame();
   }
 
@@ -205,8 +205,9 @@ export const engine = (() => {
   }
 
   function render() {
-    const seatPills = [2, 3, 4].map(n => `<button data-action="pr-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const seatPills = [2, 3, 4, 6].map(n => `<button data-action="pr-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
     const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
+    const botGrid = botSeats.length <= 3 ? `grid-cols-${botSeats.length}` : 'grid-cols-2 sm:grid-cols-3';
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -218,7 +219,7 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-${botSeats.length} gap-2 text-center text-xs">
+        <div class="grid ${botGrid} gap-2 text-center text-xs">
           ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="text-slate-400">${(state.hands[s] || []).length} cards ${state.passed.has(s) ? '· Passed' : ''}</div></div>`).join('')}
         </div>
 

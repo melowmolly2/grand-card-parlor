@@ -12,13 +12,13 @@ export const meta = {
   name: 'Durak (Podkidnoy)',
   icon: '🛡️',
   badge: 'Hand-Cost EV Solver',
-  sub: '2–4 player 36-card Russian attack/defend battle · Trump conservation',
-  algo: 'Hand-Cost EV Solver (2P / 3P / 4P Clockwise Attack-Defend & Trump Conservation)',
-  rules: '2, 3, or 4 players with a 36-card deck (6–A). Attacker attacks the next active player clockwise. Defender beats each attack with higher same-suit or Trump (or Takes the pile). Refill to 6 cards after each bout. Empty your hand after the stock runs out to escape; last player with cards is the Durak!'
+  sub: '2–6 player 36-card Russian attack/defend battle · Trump conservation',
+  algo: 'Hand-Cost EV Solver (2P–6P Clockwise Attack-Defend & Trump Conservation)',
+  rules: '2 to 6 players with a 36-card deck (6–A). Attacker attacks the next active player clockwise. Defender beats each attack with higher same-suit or Trump (or Takes the pile). Refill to 6 cards after each bout. Empty your hand after the stock runs out to escape; last player with cards is the Durak!'
 };
 
 export const engine = (() => {
-  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot'];
+  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot', 'Bot 4', 'Bot 5'];
   const state = {
     playerCount: 2,
     stock: [],
@@ -29,7 +29,7 @@ export const engine = (() => {
     defender: 1,
     table: [],
     phase: 'idle',
-    status: 'Choose 2P / 3P / 4P and click New Match to deal Durak.',
+    status: 'Choose 2P–6P and click New Match to deal Durak.',
     timer: null
   };
 
@@ -132,7 +132,7 @@ export const engine = (() => {
     const deck = makeDeck(1, 6);
     state.hands = [];
     for (let s = 0; s < state.playerCount; s++) state.hands.push(sortHandByRank(deck.splice(0, 6)));
-    state.trumpCard = deck[0];
+    state.trumpCard = deck.length ? deck[0] : state.hands[state.playerCount - 1][5];
     state.trumpSuit = state.trumpCard.s;
     state.stock = deck;
     state.table = [];
@@ -279,7 +279,8 @@ export const engine = (() => {
     const myAtk = state.phase === 'attack' && state.attacker === 0;
     const myDef = state.phase === 'defend' && state.defender === 0;
     const legal = new Set(myAtk ? legalAttacks(0) : myDef ? legalDefenses(0) : []);
-    const seatPills = [2, 3, 4].map(n => `<button data-action="du-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const seatPills = [2, 3, 4, 6].map(n => `<button data-action="du-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botGrid = state.playerCount - 1 <= 3 ? `grid-cols-${Math.max(1, state.playerCount - 1)}` : 'grid-cols-2 sm:grid-cols-3';
 
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
@@ -292,7 +293,7 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-${Math.max(1, state.playerCount - 1)} gap-2 text-center text-xs">
+        <div class="grid ${botGrid} gap-2 text-center text-xs">
           ${Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1).map(s => `
             <div class="bg-slate-950/50 border ${state.attacker === s || state.defender === s ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2">
               <div class="font-bold text-slate-200">${SEATS[s]} ${state.attacker === s ? '⚔️' : state.defender === s ? '🛡️' : ''}</div>

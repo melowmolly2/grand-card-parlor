@@ -9,13 +9,13 @@ export const meta = {
   name: 'Liêng (3-Card)',
   icon: '🔥',
   badge: 'Multi-Way 3-Card EV',
-  sub: '2–4 player Vietnamese 3-card poker · Sáp > Liêng > Ảnh > Điểm',
-  algo: 'Multi-Way 3-Card Equity + Pot-Odds / Bluff-Frequency EV Solver (2P / 3P / 4P)',
-  rules: '2, 3, or 4 players ante $20 and get 3 cards. Ranks: Sáp (trips) > Liêng (3-card straight A-2-3..Q-K-A) > Ảnh (3 face cards) > Điểm (sum mod 10). Check/Call, Raise, All-In, or Fold against up to 3 bots!'
+  sub: '2–8 player Vietnamese 3-card poker · Sáp > Liêng > Ảnh > Điểm',
+  algo: 'Multi-Way 3-Card Equity + Pot-Odds / Bluff-Frequency EV Solver (2P–8P)',
+  rules: '2 to 8 players ante $20 and get 3 cards. Ranks: Sáp (trips) > Liêng (3-card straight A-2-3..Q-K-A) > Ảnh (3 face cards) > Điểm (sum mod 10). Check/Call, Raise, All-In, or Fold against up to 7 bots!'
 };
 
 export const engine = (() => {
-  const BOT_NAMES = ['East Bot', 'North Bot', 'West Bot'];
+  const BOT_NAMES = ['East Bot', 'North Bot', 'West Bot', 'Bot 4', 'Bot 5', 'Bot 6', 'Bot 7'];
   const state = {
     playerCount: 4,
     player: [],
@@ -24,7 +24,7 @@ export const engine = (() => {
     bankroll: 1000,
     toCall: 0,
     phase: 'idle',
-    status: 'Choose 2P / 3P / 4P and click Deal Liêng.'
+    status: 'Choose 2P–8P and click Deal Liêng.'
   };
 
   function evalLieng(cards) {
@@ -211,7 +211,8 @@ export const engine = (() => {
 
   function render() {
     const pe = state.player.length ? evalLieng(state.player) : null;
-    const seatPills = [2, 3, 4].map(n => `<button data-action="lg-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const seatPills = [2, 3, 4, 6, 8].map(n => `<button data-action="lg-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botGrid = state.bots.length <= 3 ? `grid-cols-1 sm:grid-cols-${Math.max(1, state.bots.length)}` : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4';
 
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
@@ -224,7 +225,7 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-${Math.max(1, state.bots.length)} gap-2.5">
+        <div class="grid ${botGrid} gap-2.5">
           ${state.bots.map(b => `
             <div class="bg-slate-950/45 border ${b.folded ? 'border-slate-800 opacity-50' : 'border-emerald-500/25'} rounded-xl p-2.5 flex flex-col items-center gap-1.5">
               <div class="text-xs font-bold text-slate-200">${b.name} · <span class="text-amber-300">${state.phase === 'done' && !b.folded ? evalLieng(b.cards).name : b.action}</span></div>

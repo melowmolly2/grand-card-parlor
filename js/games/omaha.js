@@ -9,13 +9,13 @@ export const meta = {
   name: 'Omaha Hold’em (PLO)',
   icon: '💎',
   badge: 'Multi-Way 60-Combo PLO',
-  sub: '2–4 player Pot-Limit Omaha · Exact 2 hole + 3 board cards',
-  algo: 'Exact 60-Combo PLO Evaluator + Multi-Way Monte Carlo Equity & Pot-Odds EV (2P / 3P / 4P)',
-  rules: '2, 3, or 4 players get 4 private hole cards and share 5 community cards. You MUST use exactly 2 hole cards and exactly 3 board cards. Pot-Limit betting across Preflop, Flop, Turn, and River.'
+  sub: '2–6 player Pot-Limit Omaha · Exact 2 hole + 3 board cards',
+  algo: 'Exact 60-Combo PLO Evaluator + Multi-Way Monte Carlo Equity & Pot-Odds EV (2P–6P)',
+  rules: '2 to 6 players get 4 private hole cards and share 5 community cards. You MUST use exactly 2 hole cards and exactly 3 board cards. Pot-Limit betting across Preflop, Flop, Turn, and River.'
 };
 
 export const engine = (() => {
-  const BOT_NAMES = ['East Bot', 'North Bot', 'West Bot'];
+  const BOT_NAMES = ['East Bot', 'North Bot', 'West Bot', 'Bot 4', 'Bot 5'];
   const state = {
     playerCount: 3,
     deck: [],
@@ -27,7 +27,7 @@ export const engine = (() => {
     toCall: 0,
     street: 0,
     phase: 'idle',
-    status: 'Choose 2P / 3P / 4P and click Deal PLO.'
+    status: 'Choose 2P–6P and click Deal PLO.'
   };
 
   function evalPLO(hole4, board) {
@@ -45,12 +45,13 @@ export const engine = (() => {
   }
 
   function estimateEquity(hole4, board, numOpp = 1, trials = 65) {
+    const tCount = numOpp >= 4 ? Math.min(trials, 28) : trials;
     const used = new Set([...hole4, ...board].map(c => `${c.r}${c.s}`));
     const rem = makeDeck(1).filter(c => !used.has(`${c.r}${c.s}`));
     let wins = 0, ties = 0;
     const needBoard = 5 - board.length;
     const needTotal = numOpp * 4 + needBoard;
-    for (let t = 0; t < trials; t++) {
+    for (let t = 0; t < tCount; t++) {
       const pool = rem.slice();
       for (let k = 0; k < needTotal; k++) {
         const j = k + Math.floor(Math.random() * (pool.length - k));
@@ -65,7 +66,7 @@ export const engine = (() => {
       }
       if (myS > bestOpp) wins++; else if (myS === bestOpp) ties++;
     }
-    return (wins + 0.5 * ties) / trials;
+    return (wins + 0.5 * ties) / tCount;
   }
 
   function botsOpenStreet() {
@@ -238,7 +239,8 @@ export const engine = (() => {
 
   function render() {
     const myHand = state.board.length >= 3 && state.player.length ? evalPLO(state.player, state.board).name : '4 Hole Cards';
-    const seatPills = [2, 3, 4].map(n => `<button data-action="om-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const seatPills = [2, 3, 4, 6].map(n => `<button data-action="om-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botGrid = state.bots.length <= 3 ? `grid-cols-1 sm:grid-cols-${Math.max(1, state.bots.length)}` : 'grid-cols-2 sm:grid-cols-3';
 
     return `
       <div class="flex flex-col gap-3.5 h-full justify-between">
@@ -251,7 +253,7 @@ export const engine = (() => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-${Math.max(1, state.bots.length)} gap-2">
+        <div class="grid ${botGrid} gap-2">
           ${state.bots.map(b => `
             <div class="bg-slate-950/45 border ${b.folded ? 'border-slate-800 opacity-50' : 'border-emerald-500/20'} rounded-xl p-2 flex flex-col items-center gap-1">
               <div class="text-[11px] font-bold text-slate-200">${b.name} · <span class="text-amber-300">${state.phase === 'done' && !b.folded && state.board.length >= 3 ? evalPLO(b.cards, state.board).name : b.action}</span></div>

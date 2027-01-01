@@ -1,7 +1,5 @@
 import { Sound } from '../core/sound.js';
-import {
-  makeDeck, cardName, renderCard
-} from '../core/cards.js';
+import { makeDeck, renderCard } from '../core/cards.js';
 import {
   recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics
 } from '../core/ui.js';
@@ -10,49 +8,54 @@ export const meta = {
   id: 'lieng',
   name: 'Liêng (3-Card)',
   icon: '🔥',
-  badge: 'Exact 3-Card EV',
-  sub: 'Vietnamese 3-card poker · Sáp > Liêng > Ảnh > Điểm',
-  algo: 'Exact 3-Card Equity + Pot-Odds / Bluff-Frequency EV Solver',
-  rules: 'Both players ante $20 and receive 3 cards. Hand ranks: Sáp (Three of a Kind) > Liêng (3-card straight A-2-3..Q-K-A) > Ảnh (3 face cards J/Q/K) > Điểm (sum of pips mod 10; 10/J/Q/K=0, A=1). Choose Check/Call, Raise, All-In, or Fold.'
+  badge: 'Multi-Way 3-Card EV',
+  sub: '2–4 player Vietnamese 3-card poker · Sáp > Liêng > Ảnh > Điểm',
+  algo: 'Multi-Way 3-Card Equity + Pot-Odds / Bluff-Frequency EV Solver (2P / 3P / 4P)',
+  rules: '2, 3, or 4 players ante $20 and get 3 cards. Ranks: Sáp (trips) > Liêng (3-card straight A-2-3..Q-K-A) > Ảnh (3 face cards) > Điểm (sum mod 10). Check/Call, Raise, All-In, or Fold against up to 3 bots!'
 };
 
 export const engine = (() => {
+  const BOT_NAMES = ['East Bot', 'North Bot', 'West Bot'];
   const state = {
+    playerCount: 4,
     player: [],
-    bot: [],
+    bots: [], // [{ name, cards, folded, action }]
     pot: 0,
     bankroll: 1000,
     toCall: 0,
-    phase: 'idle', // idle | act | done
-    status: 'Click Deal Liêng to ante $20 and play.'
+    phase: 'idle',
+    status: 'Choose 2P / 3P / 4P and click Deal Liêng.'
   };
 
   function evalLieng(cards) {
     const rs = cards.map(c => c.r).sort((a, b) => a - b);
-    // Sáp (3 of a kind)
     if (rs[0] === rs[2]) return { score: 4000 + rs[2] * 10, name: `Sáp ${rs[2] === 14 ? 'A' : rs[2]}` };
-    // Liêng (straight: A-2-3 or consecutive)
     const isConsec = (rs[1] === rs[0] + 1 && rs[2] === rs[1] + 1);
     const isA23 = (rs[0] === 2 && rs[1] === 3 && rs[2] === 14);
     if (isConsec || isA23) return { score: 3000 + (isA23 ? 3 : rs[2]) * 10, name: isA23 ? 'Liêng A-2-3' : 'Liêng!' };
-    // Ảnh (all J/Q/K)
     if (cards.every(c => c.r >= 11 && c.r <= 13)) return { score: 2000 + rs[2] * 10, name: 'Ảnh (3 Tây)' };
-    // Điểm (mod 10)
     const pts = cards.reduce((s, c) => s + (c.r === 14 ? 1 : c.r >= 10 ? 0 : c.r), 0) % 10;
     return { score: pts * 100 + rs[2], name: `${pts} Điểm` };
   }
 
-  function computeEquity(hand) {
+  function computeMultiEquity(hand, numOpp = 1) {
     const myS = evalLieng(hand).score;
-    const myIds = new Set(hand.map(c => `${c.r}${c.s}`));
-    const deck = makeDeck(1).filter(c => !myIds.has(`${c.r}${c.s}`));
-    let wins = 0, ties = 0, N = 260;
-    for (let i = 0; i < N; i++) {
-      const a = Math.floor(Math.random() * deck.length);
-      let b = Math.floor(Math.random() * (deck.length - 1)); if (b >= a) b++;
-      let c = Math.floor(Math.random() * (deck.length - 2)); if (c >= Math.min(a, b)) c++; if (c >= Math.max(a, b)) c++;
-      const os = evalLieng([deck[a], deck[b], deck[c]]).score;
-      if (myS > os) wins++; else if (myS === os) ties++;
+    const used = new Set(hand.map(c => `${c.r}${c.s}`));
+    const deck = makeDeck(1).filter(c => !used.has(`${c.r}${c.s}`));
+    let wins = 0, ties = 0, N = 200;
+    for (let t = 0; t < N; t++) {
+      const pool = deck.slice();
+      let bestOpp = -1;
+      for (let o = 0; o < numOpp; o++) {
+        const opp3 = [];
+        for (let k = 0; k < 3; k++) {
+          const j = Math.floor(Math.random() * pool.length);
+          opp3.push(pool.splice(j, 1)[0]);
+        }
+        const s = evalLieng(opp3).score;
+        if (s > bestOpp) bestOpp = s;
+      }
+      if (myS > bestOpp) wins++; else if (myS === bestOpp) ties++;
     }
     return (wins + 0.5 * ties) / N;
   }
@@ -61,24 +64,44 @@ export const engine = (() => {
     clearHint();
     const deck = makeDeck(1);
     state.player = deck.splice(0, 3);
-    state.bot = deck.splice(0, 3);
     state.bankroll -= 20;
-    state.pot = 40;
-    const botEq = computeEquity(state.bot);
-    // Bot opens with bet if strong or occasional balanced bluff
-    if (botEq >= 0.62 || (botEq < 0.25 && Math.random() < 0.18)) {
-      const bet = botEq >= 0.85 ? 80 : 40;
-      state.pot += bet;
-      state.toCall = bet;
-      state.status = `Bot raised $${bet}! Call $${bet}, Raise, or Fold?`;
-      pushLog(`Liêng dealt. Bot opened for $${bet}.`);
-    } else {
-      state.toCall = 0;
-      state.status = 'Bot checked. Check, Bet $40, or All-In $120?';
-      pushLog('Liêng dealt. Bot checked.');
+    state.pot = 20 * state.playerCount;
+    state.toCall = 0;
+    state.bots = [];
+
+    for (let i = 0; i < state.playerCount - 1; i++) {
+      const cards = deck.splice(0, 3);
+      const eq = computeMultiEquity(cards, state.playerCount - 1);
+      const fair = 1 / state.playerCount;
+      let action = 'Checked', folded = false;
+      if (eq >= fair * 1.45 || (eq < fair * 0.6 && Math.random() < 0.14)) {
+        const raise = eq >= fair * 1.85 ? 80 : 40;
+        if (raise > state.toCall) {
+          state.pot += raise;
+          state.toCall = raise;
+          action = `Raised $${raise}`;
+        } else {
+          state.pot += state.toCall;
+          action = `Called $${state.toCall}`;
+        }
+      } else if (state.toCall > 0) {
+        if (eq >= state.toCall / (state.pot + state.toCall) - 0.04) {
+          state.pot += state.toCall;
+          action = `Called $${state.toCall}`;
+        } else {
+          folded = true;
+          action = 'Folded';
+        }
+      }
+      state.bots.push({ name: BOT_NAMES[i], cards, folded, action });
     }
+
     state.phase = 'act';
     Sound.card();
+    state.status = state.toCall
+      ? `${state.playerCount}P Liêng: $${state.toCall} to call. Call, Raise, All-In, or Fold?`
+      : `${state.playerCount}P Liêng: Checked to you. Check, Raise $60, or All-In?`;
+    pushLog(`Liêng (${state.playerCount}P) dealt. Pot $${state.pot}, to call $${state.toCall}.`);
     renderActiveGame();
   }
 
@@ -86,55 +109,63 @@ export const engine = (() => {
     if (extraBet > 0) {
       state.bankroll -= extraBet;
       state.pot += extraBet;
-      // Bot decides whether to call your raise based on pot odds
       const raiseAmt = extraBet - state.toCall;
       if (raiseAmt > 0) {
-        const botEq = computeEquity(state.bot);
-        const potOdds = raiseAmt / (state.pot + raiseAmt);
-        if (botEq < potOdds - 0.05) {
-          state.bankroll += state.pot;
-          state.phase = 'done';
-          recordResult('lieng', 'win');
-          state.status = `Bot folded to your raise! You win $${state.pot}.`;
-          pushLog(`Bot folded (equity ${(botEq * 100).toFixed(0)}% < pot odds ${(potOdds * 100).toFixed(0)}%).`);
-          renderActiveGame();
-          return;
+        for (const b of state.bots) {
+          if (b.folded) continue;
+          const eq = computeMultiEquity(b.cards, Math.max(1, state.bots.filter(x => !x.folded).length));
+          const odds = raiseAmt / (state.pot + raiseAmt);
+          if (eq < odds - 0.04) { b.folded = true; b.action = 'Folded to raise'; }
+          else { state.pot += raiseAmt; b.action = `Called +$${raiseAmt}`; }
         }
-        state.pot += raiseAmt;
       }
     }
-    const pe = evalLieng(state.player);
-    const be = evalLieng(state.bot);
+
+    const activeBots = state.bots.filter(b => !b.folded);
     state.phase = 'done';
-    if (pe.score > be.score) {
+    if (!activeBots.length) {
       state.bankroll += state.pot;
       recordResult('lieng', 'win');
-      state.status = `You win $${state.pot}! ${pe.name} beats Bot's ${be.name}.`;
-    } else if (pe.score < be.score) {
-      recordResult('lieng', 'loss');
-      state.status = `Bot wins $${state.pot} (${be.name} beats ${pe.name}).`;
-    } else {
-      state.bankroll += Math.floor(state.pot / 2);
-      recordResult('lieng', 'tie');
-      state.status = `Split pot! Both have ${pe.name}.`;
+      state.status = `All bots folded! You win $${state.pot}!`;
+      renderActiveGame();
+      return;
     }
-    pushLog(`Liêng showdown: You ${pe.name} vs Bot ${be.name}.`);
+
+    const pe = evalLieng(state.player);
+    let bestScore = pe.score;
+    let winners = ['You'];
+    for (const b of activeBots) {
+      const be = evalLieng(b.cards);
+      if (be.score > bestScore) { bestScore = be.score; winners = [b.name]; }
+      else if (be.score === bestScore) winners.push(b.name);
+    }
+
+    if (winners.includes('You')) {
+      const share = Math.floor(state.pot / winners.length);
+      state.bankroll += share;
+      recordResult('lieng', winners.length === 1 ? 'win' : 'tie');
+      state.status = winners.length === 1 ? `You win $${state.pot} with ${pe.name}!` : `Split pot ($${share}) with ${winners.join(', ')}!`;
+    } else {
+      recordResult('lieng', 'loss');
+      state.status = `${winners.join(' & ')} won $${state.pot} (Your hand: ${pe.name}).`;
+    }
+    pushLog(`Liêng showdown: ${state.status}`);
     renderActiveGame();
   }
 
   function fold() {
     state.phase = 'done';
     recordResult('lieng', 'loss');
-    state.status = `You folded. Bot collects $${state.pot}.`;
-    pushLog('You folded in Liêng.');
+    state.status = `You folded. Remaining bots split $${state.pot}.`;
     renderActiveGame();
   }
 
   function bestUserEV() {
-    const eq = computeEquity(state.player);
+    const activeCount = Math.max(1, state.bots.filter(b => !b.folded).length);
+    const eq = computeMultiEquity(state.player, activeCount);
     const callEV = eq * (state.pot + state.toCall) - state.toCall;
     const raiseAmt = state.toCall + 60;
-    const raiseEV = 0.25 * state.pot + 0.75 * (eq * (state.pot + raiseAmt * 2) - raiseAmt);
+    const raiseEV = 0.25 * state.pot + 0.75 * (eq * (state.pot + raiseAmt * (activeCount + 1)) - raiseAmt);
     let best = 'Fold';
     if (state.toCall === 0) best = raiseEV > eq * state.pot ? 'Raise' : 'Check';
     else if (raiseEV > callEV && raiseEV > 0) best = 'Raise';
@@ -144,14 +175,13 @@ export const engine = (() => {
 
   function updateBrain() {
     if (state.phase !== 'act') {
-      setBrainMetrics(`<div class="flex justify-between"><span class="text-slate-400">Bankroll</span><span class="font-bold text-amber-300">$${state.bankroll}</span></div><div class="text-slate-400 mt-1">Deal Liêng to inspect 3-card equity & pot-odds EV.</div>`);
+      setBrainMetrics(`<div class="flex justify-between"><span class="text-slate-400">Table Size</span><span class="font-bold text-amber-300">${state.playerCount} Players</span></div><div class="flex justify-between"><span class="text-slate-400">Bankroll</span><span class="font-bold">$${state.bankroll}</span></div>`);
       return;
     }
     const { eq, callEV, raiseEV, best } = bestUserEV();
     setBrainMetrics(`
-      <div class="flex justify-between"><span class="text-slate-400">3-Card Equity</span><span class="font-bold text-emerald-400">${(eq * 100).toFixed(1)}%</span></div>
-      <div class="flex justify-between"><span class="text-slate-400">Call/Check EV</span><span class="font-bold">$${callEV.toFixed(1)}</span></div>
-      <div class="flex justify-between"><span class="text-slate-400">Raise EV</span><span class="font-bold">$${raiseEV.toFixed(1)}</span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Multi-Way Equity</span><span class="font-bold text-emerald-400">${(eq * 100).toFixed(1)}%</span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Call / Raise EV</span><span class="font-bold">$${callEV.toFixed(0)} / $${raiseEV.toFixed(0)}</span></div>
       <div class="flex justify-between"><span class="text-slate-400">Optimal Action</span><span class="font-bold text-amber-300">${best}</span></div>
     `);
   }
@@ -159,7 +189,7 @@ export const engine = (() => {
   function getHint() {
     if (state.phase !== 'act') return { html: 'Click <strong>Deal Liêng</strong> to start.' };
     const { eq, best } = bestUserEV();
-    return { html: `Optimal EV: <strong>${best}</strong> (3-card equity ${(eq * 100).toFixed(1)}%).` };
+    return { html: `Optimal EV: <strong>${best}</strong> (multi-way equity ${(eq * 100).toFixed(1)}%).` };
   }
 
   function botPlayTurn() {
@@ -170,8 +200,9 @@ export const engine = (() => {
     else showdown(state.toCall);
   }
 
-  function onAction(act) {
+  function onAction(act, idx) {
     if (act === 'lg-deal') deal();
+    else if (act === 'lg-seats') { state.playerCount = idx; deal(); }
     else if (act === 'lg-call') showdown(state.toCall);
     else if (act === 'lg-raise') showdown(state.toCall + 60);
     else if (act === 'lg-allin') showdown(state.toCall + 120);
@@ -180,29 +211,31 @@ export const engine = (() => {
 
   function render() {
     const pe = state.player.length ? evalLieng(state.player) : null;
-    const be = state.bot.length ? evalLieng(state.bot) : null;
+    const seatPills = [2, 3, 4].map(n => `<button data-action="lg-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="text-sm font-medium text-emerald-100">${state.status}</div>
-          <div class="flex gap-2 text-xs">
-            <span class="px-2.5 py-1 rounded-full bg-slate-950/70 border border-emerald-500/30">Bankroll <strong class="text-amber-300">$${state.bankroll}</strong></span>
+          <div class="flex items-center gap-1.5 text-xs">
+            ${seatPills}
             <span class="px-2.5 py-1 rounded-full bg-slate-950/70 border border-emerald-500/30">Pot <strong class="text-emerald-300">$${state.pot}</strong></span>
+            <span class="px-2.5 py-1 rounded-full bg-slate-950/70 border border-emerald-500/30"><strong class="text-amber-300">$${state.bankroll}</strong></span>
           </div>
         </div>
 
-        <div class="flex flex-col items-center gap-2 bg-slate-950/35 border border-emerald-500/20 rounded-2xl p-4">
-          <div class="text-xs text-slate-300 font-semibold">Optimal Bot — ${state.phase === 'done' && be ? be.name : 'Hidden'}</div>
-          <div class="flex gap-2 min-h-[98px]">
-            ${state.bot.map(c => renderCard(c, { faceDown: state.phase === 'act' })).join('') || '<span class="text-xs text-slate-500 italic self-center">Waiting for deal</span>'}
-          </div>
+        <div class="grid grid-cols-1 sm:grid-cols-${Math.max(1, state.bots.length)} gap-2.5">
+          ${state.bots.map(b => `
+            <div class="bg-slate-950/45 border ${b.folded ? 'border-slate-800 opacity-50' : 'border-emerald-500/25'} rounded-xl p-2.5 flex flex-col items-center gap-1.5">
+              <div class="text-xs font-bold text-slate-200">${b.name} · <span class="text-amber-300">${state.phase === 'done' && !b.folded ? evalLieng(b.cards).name : b.action}</span></div>
+              <div class="flex gap-1">${b.cards.map(c => renderCard(c, { small: true, faceDown: state.phase === 'act' || b.folded })).join('')}</div>
+            </div>
+          `).join('') || '<div class="text-xs text-slate-500 italic text-center py-6">Click Deal Liêng to start</div>'}
         </div>
 
         <div class="flex flex-col items-center gap-3">
           <div class="text-xs text-slate-200 font-semibold">Your Hand — ${pe ? pe.name : '—'}</div>
-          <div class="flex gap-2 min-h-[98px]">
-            ${state.player.map(c => renderCard(c)).join('')}
-          </div>
+          <div class="flex gap-2 min-h-[98px]">${state.player.map(c => renderCard(c)).join('')}</div>
           <div class="flex flex-wrap justify-center gap-2">
             ${state.phase === 'act' ? `
               <button data-action="lg-call" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">${state.toCall ? `Call $${state.toCall}` : 'Check'}</button>

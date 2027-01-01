@@ -83,6 +83,38 @@ const CATEGORIES = [
 const REGISTRY = Object.fromEntries(GAME_ENTRIES.map(e => [e.mod.meta.id, e.mod]));
 let activeCategory = 'all';
 let brainVisible = true;
+let spectateTimer = null;
+
+function stopSpectate() {
+  if (spectateTimer) {
+    clearInterval(spectateTimer);
+    spectateTimer = null;
+  }
+  const btn = document.getElementById('btn-spectate');
+  if (btn) {
+    btn.innerHTML = '<span>👁</span><span>Watch Bots</span>';
+    btn.classList.remove('bg-rose-600', 'hover:bg-rose-500');
+    btn.classList.add('bg-indigo-600/80', 'hover:bg-indigo-500');
+  }
+}
+
+function startSpectate() {
+  stopSpectate();
+  const speedEl = document.getElementById('spectate-speed');
+  const ms = speedEl ? Number(speedEl.value) || 380 : 380;
+  const btn = document.getElementById('btn-spectate');
+  if (btn) {
+    btn.innerHTML = '<span>⏹</span><span>Stop Bots</span>';
+    btn.classList.remove('bg-indigo-600/80', 'hover:bg-indigo-500');
+    btn.classList.add('bg-rose-600', 'hover:bg-rose-500');
+  }
+  const step = () => {
+    const mod = REGISTRY[getActiveGameId()];
+    if (mod) mod.engine.botPlayTurn();
+  };
+  step();
+  spectateTimer = setInterval(step, ms);
+}
 
 function renderCategories() {
   const bar = document.getElementById('cat-tabs');
@@ -145,6 +177,7 @@ function renderGameView(animateSwitch = false) {
 
 function switchGame(id) {
   if (!REGISTRY[id]) return;
+  stopSpectate();
   setActiveGameId(id);
   clearHint();
   Sound.click();
@@ -215,6 +248,21 @@ function bindEvents() {
     Sound.click();
     mod.engine.botPlayTurn();
   });
+
+  const specBtn = document.getElementById('btn-spectate');
+  if (specBtn) {
+    specBtn.addEventListener('click', () => {
+      Sound.click();
+      if (spectateTimer) stopSpectate();
+      else startSpectate();
+    });
+  }
+  const speedSel = document.getElementById('spectate-speed');
+  if (speedSel) {
+    speedSel.addEventListener('change', () => {
+      if (spectateTimer) startSpectate();
+    });
+  }
 
   document.getElementById('btn-close-hint').addEventListener('click', () => {
     clearHint();

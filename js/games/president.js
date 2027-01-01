@@ -20,6 +20,7 @@ export const meta = {
 export const engine = (() => {
   const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot'];
   const state = {
+    playerCount: 4,
     hands: [[], [], [], []],
     selected: new Set(),
     turn: 0,
@@ -27,7 +28,7 @@ export const engine = (() => {
     passed: new Set(),
     revolution: false,
     phase: 'idle',
-    status: 'Click New Deal to play President (Daifugō).',
+    status: 'Choose 2P / 3P / 4P and click New Deal to play President.',
     timer: null
   };
 
@@ -80,10 +81,11 @@ export const engine = (() => {
     clearTimeout(state.timer);
     clearHint();
     const deck = makeDeck(1);
-    state.hands = [[], [], [], []];
-    for (let i = 0; i < 13; i++) for (let s = 0; s < 4; s++) state.hands[s].push(deck.pop());
+    state.hands = Array.from({ length: state.playerCount }, () => []);
+    const perPlayer = Math.floor(52 / state.playerCount);
+    for (let i = 0; i < perPlayer; i++) for (let s = 0; s < state.playerCount; s++) state.hands[s].push(deck.pop());
     state.revolution = false;
-    for (let s = 0; s < 4; s++) state.hands[s] = sortPres(state.hands[s]);
+    for (let s = 0; s < state.playerCount; s++) state.hands[s] = sortPres(state.hands[s]);
     state.selected = new Set();
     state.lastPlay = null;
     state.passed = new Set();
@@ -105,7 +107,7 @@ export const engine = (() => {
 
     if (cards.length === 4) {
       state.revolution = !state.revolution;
-      for (let s = 0; s < 4; s++) state.hands[s] = sortPres(state.hands[s]);
+      for (let s = 0; s < state.playerCount; s++) state.hands[s] = sortPres(state.hands[s]);
       showToast(state.revolution ? '⚡ REVOLUTION! 3 is now HIGHEST, 2 is LOWEST!' : '⚡ COUNTER-REVOLUTION! Normal ranks restored!');
       pushLog(`${SEATS[seat]} played 4× ${RANK_LABEL[cards[0].r]} — REVOLUTION!`);
     } else {
@@ -131,9 +133,9 @@ export const engine = (() => {
   }
 
   function advanceTurn() {
-    let next = (state.turn + 1) % 4;
+    let next = (state.turn + 1) % state.playerCount;
     let guard = 0;
-    while (state.passed.has(next) && guard < 4) { next = (next + 1) % 4; guard++; }
+    while (state.passed.has(next) && guard < state.playerCount) { next = (next + 1) % state.playerCount; guard++; }
     if (state.lastPlay && next === state.lastPlay.seat) {
       state.passed.clear();
       state.lastPlay = null;
@@ -184,6 +186,7 @@ export const engine = (() => {
 
   function onAction(act, idx) {
     if (act === 'pr-new') newDeal();
+    else if (act === 'pr-seats') { state.playerCount = idx; newDeal(); }
     else if (act === 'pr-toggle' && state.phase === 'play' && state.turn === 0) {
       if (state.selected.has(idx)) state.selected.delete(idx); else state.selected.add(idx);
       Sound.click(); renderActiveGame();
@@ -202,18 +205,21 @@ export const engine = (() => {
   }
 
   function render() {
+    const seatPills = [2, 3, 4].map(n => `<button data-action="pr-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="text-sm font-medium text-emerald-100">${state.status}</div>
-          <div class="flex gap-2 items-center">
+          <div class="flex gap-1.5 items-center">
+            ${seatPills}
             ${state.revolution ? '<span class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-300 text-xs font-bold">⚡ REVOLUTION</span>' : ''}
             <button data-action="pr-new" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">New Deal</button>
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 text-center text-xs">
-          ${[1, 2, 3].map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="text-slate-400">${state.hands[s].length} cards ${state.passed.has(s) ? '· Passed' : ''}</div></div>`).join('')}
+        <div class="grid grid-cols-${botSeats.length} gap-2 text-center text-xs">
+          ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="text-slate-400">${(state.hands[s] || []).length} cards ${state.passed.has(s) ? '· Passed' : ''}</div></div>`).join('')}
         </div>
 
         <div class="flex flex-col items-center justify-center gap-3 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">

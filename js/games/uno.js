@@ -21,6 +21,7 @@ export const engine = (() => {
   const COLOR_NAMES = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
 
   const state = {
+    playerCount: 4,
     deck: [],
     discard: [],
     hands: [[], [], [], []],
@@ -29,7 +30,7 @@ export const engine = (() => {
     dir: 1,
     pendingWild: null,
     phase: 'idle', // idle | play | pickColor | done
-    status: 'Click New Game to deal UNO!',
+    status: 'Choose 2P / 3P / 4P and click New Game to deal UNO!',
     timer: null
   };
 
@@ -93,7 +94,7 @@ export const engine = (() => {
     const legal = [];
     hand.forEach((c, i) => { if (canPlay(c)) legal.push({ i, c }); });
     if (!legal.length) return { action: 'draw' };
-    const nextSeat = (seat + state.dir + 4) % 4;
+    const nextSeat = (seat + state.dir + state.playerCount) % state.playerCount;
     const nextLow = state.hands[nextSeat].length <= 2;
 
     const scored = legal.map(({ i, c }) => {
@@ -112,8 +113,8 @@ export const engine = (() => {
     clearTimeout(state.timer);
     clearHint();
     state.deck = makeUnoDeck();
-    state.hands = [[], [], [], []];
-    for (let i = 0; i < 7; i++) for (let s = 0; s < 4; s++) state.hands[s].push(state.deck.pop());
+    state.hands = Array.from({ length: state.playerCount }, () => []);
+    for (let i = 0; i < 7; i++) for (let s = 0; s < state.playerCount; s++) state.hands[s].push(state.deck.pop());
     let first = state.deck.pop();
     while (first.col === 'W') { state.deck.unshift(first); first = state.deck.pop(); }
     state.discard = [first];
@@ -144,17 +145,19 @@ export const engine = (() => {
     }
 
     let step = 1;
-    if (card.val === 'Rev') { state.dir *= -1; }
-    else if (card.val === 'Skip') { step = 2; }
+    if (card.val === 'Rev') {
+      if (state.playerCount === 2) step = 2;
+      else state.dir *= -1;
+    } else if (card.val === 'Skip') { step = 2; }
     else if (card.val === '+2' || card.val === '+4') {
-      const victim = (seat + state.dir + 4) % 4;
+      const victim = (seat + state.dir + state.playerCount) % state.playerCount;
       const n = card.val === '+4' ? 4 : 2;
       for (let k = 0; k < n; k++) { const d = drawOne(); if (d) state.hands[victim].push(d); }
       pushLog(`${SEATS[victim]} drew ${n} cards and was skipped!`);
       step = 2;
     }
 
-    state.turn = (seat + state.dir * step + 8) % 4;
+    state.turn = (seat + state.dir * step + state.playerCount * 4) % state.playerCount;
     state.phase = 'play';
     state.status = state.turn === 0 ? `Your turn! Active color: ${COLOR_NAMES[state.activeColor]}.` : `${SEATS[state.turn]} thinking...`;
     renderActiveGame();
@@ -181,7 +184,7 @@ export const engine = (() => {
     clearHint();
     Sound.card();
     pushLog(`${SEATS[seat]} drew 1 card.`);
-    state.turn = (seat + state.dir + 4) % 4;
+    state.turn = (seat + state.dir + state.playerCount) % state.playerCount;
     state.status = state.turn === 0 ? `Your turn! Active color: ${COLOR_NAMES[state.activeColor]}.` : `${SEATS[state.turn]} thinking...`;
     renderActiveGame();
     if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 460);
@@ -229,6 +232,7 @@ export const engine = (() => {
 
   function onAction(act, idx) {
     if (act === 'uno-new') newGame();
+    else if (act === 'uno-seats') { state.playerCount = idx; newGame(); }
     else if (act === 'uno-play' && state.phase === 'play' && state.turn === 0) playIdx(0, idx);
     else if (act === 'uno-draw' && state.phase === 'play' && state.turn === 0) doDraw(0);
     else if (act.startsWith('uno-col-') && state.phase === 'pickColor') {
@@ -240,15 +244,20 @@ export const engine = (() => {
 
   function render() {
     const top = state.discard[state.discard.length - 1];
+    const seatPills = [2, 3, 4].map(n => `<button data-action="uno-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
     return `
       <div class="flex flex-col gap-4 h-full justify-between">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="text-sm font-medium text-emerald-100">${state.status}</div>
-          <button data-action="uno-new" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">New Game</button>
+          <div class="flex items-center gap-1.5">
+            ${seatPills}
+            <button data-action="uno-new" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">New Game</button>
+          </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 text-center text-xs">
-          ${[1, 2, 3].map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="${state.hands[s].length === 1 ? 'text-rose-400 font-bold' : 'text-slate-400'}">${state.hands[s].length} cards ${state.hands[s].length === 1 ? '· UNO!' : ''}</div></div>`).join('')}
+        <div class="grid grid-cols-${botSeats.length} gap-2 text-center text-xs">
+          ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="${(state.hands[s] || []).length === 1 ? 'text-rose-400 font-bold' : 'text-slate-400'}">${(state.hands[s] || []).length} cards ${(state.hands[s] || []).length === 1 ? '· UNO!' : ''}</div></div>`).join('')}
         </div>
 
         <div class="flex flex-wrap items-center justify-center gap-6 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">

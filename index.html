@@ -55,13 +55,23 @@
           </div>
           <p id="active-game-sub" class="text-xs text-slate-400">Beat the dealer to 21 without busting.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button id="btn-hint" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white shadow transition flex items-center gap-1.5">
             <span>✨</span><span>Optimal Hint</span>
           </button>
           <button id="btn-autoplay" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow transition flex items-center gap-1.5">
             <span>🤖</span><span>Bot Play Turn</span>
           </button>
+          <div class="flex items-center rounded-lg overflow-hidden border border-indigo-500/40 bg-slate-950/70">
+            <button id="btn-spectate" class="px-2.5 py-1.5 text-xs font-semibold bg-indigo-600/80 hover:bg-indigo-500 text-white transition flex items-center gap-1" title="Let Optimal Bots play every seat automatically">
+              <span>👁</span><span>Watch Bots</span>
+            </button>
+            <select id="spectate-speed" class="bg-slate-900 text-indigo-200 text-[11px] font-semibold px-1.5 py-1.5 focus:outline-none border-l border-indigo-500/30" title="Bot-vs-Bot Speed">
+              <option value="750">1×</option>
+              <option value="380" selected>2×</option>
+              <option value="140">Fast</option>
+            </select>
+          </div>
         </div>
       </div>
 

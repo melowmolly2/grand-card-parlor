@@ -137,6 +137,10 @@ export const engine = (() => {
     searchCards: [],
     armaGodSlot: 0,
     armaRivalIdx: 1,
+    targetAction: null,
+    targetLabel: '',
+    targetPool: [],
+    targetMeta: '',
     barkingOwner: -1,
     rageOwner: -1,
     peek: null,
@@ -554,9 +558,7 @@ export const engine = (() => {
       endSubTurn(seatIdx, { passedAttack: true });
     } else if (type === 'target_attack') {
       if (seatIdx === 0 && rivals.length > 1) {
-        state.phase = 'target';
-        state.status = '🎯 Targeted Attack! Choose which rival must take 2 turns:';
-        renderActiveGame();
+        askTarget('target_attack', '🎯 Attack', '🎯 Targeted Attack! Choose which rival must take 2 turns:', rivals);
         return;
       }
       const tgt = richestRival || rivals[0];
@@ -622,9 +624,15 @@ export const engine = (() => {
       pushLog(`✨ ${s.name} used ${CARDS[type].name} to rearrange the top ${k} cards.`);
       renderActiveGame();
     } else if (type === 'favor') {
-      if (richestRival) {
-        stealFrom(s, richestRival, false);
-        pushLog(`🎁 ${s.name} took a Favor card from ${richestRival.name}!`);
+      const cands = rivals.filter(o => o.hand.length > 0 || o.stash > 0);
+      if (seatIdx === 0 && cands.length > 1) {
+        askTarget('favor', '🎁 Favor', '🎁 Favor! Choose which rival must give you a card:', cands);
+        return;
+      }
+      const tgt = cands.sort((a, b) => b.hand.length - a.hand.length)[0];
+      if (tgt) {
+        stealFrom(s, tgt, false);
+        pushLog(`🎁 ${s.name} took a Favor card from ${tgt.name}!`);
       }
       renderActiveGame();
     } else if (type === 'garbage') {
@@ -647,13 +655,23 @@ export const engine = (() => {
       pushLog(`☢️ ${s.name} dropped a CATOMIC BOMB! All ${bombs.length} Bombs are now on TOP!`);
       endSubTurn(seatIdx);
     } else if (type === 'mark') {
-      if (richestRival && richestRival.hand.length) {
-        const pick = richestRival.hand[Math.floor(Math.random() * richestRival.hand.length)];
-        richestRival.marked = pick;
-        pushLog(`👁️ ${s.name} marked ${richestRival.name}'s ${CARDS[pick].icon} ${CARDS[pick].name}!`);
+      const cands = rivals.filter(o => o.hand.length > 0);
+      if (seatIdx === 0 && cands.length > 1) {
+        askTarget('mark', '👁️ Mark', '👁️ Mark! Choose which rival to reveal a card from:', cands);
+        return;
+      }
+      const tgt = cands.sort((a, b) => b.hand.length - a.hand.length)[0];
+      if (tgt && tgt.hand.length) {
+        const pick = tgt.hand[Math.floor(Math.random() * tgt.hand.length)];
+        tgt.marked = pick;
+        pushLog(`👁️ ${s.name} marked ${tgt.name}'s ${CARDS[pick].icon} ${CARDS[pick].name}!`);
       }
       renderActiveGame();
     } else if (type === 'curse') {
+      if (seatIdx === 0 && rivals.length > 1) {
+        askTarget('curse', '🙈 Blind', '🙈 Curse of the Cat Butt! Choose which rival to blind next turn:', rivals);
+        return;
+      }
       const tgt = richestRival || rivals[0];
       if (tgt) {
         tgt.blind = true;
@@ -661,7 +679,12 @@ export const engine = (() => {
       }
       renderActiveGame();
     } else if (type === 'annoy') {
-      const tgt = richestRival || rivals[0];
+      const cands = rivals.filter(o => o.hand.length > 0);
+      if (seatIdx === 0 && cands.length > 1) {
+        askTarget('annoy', '💢 Annoy', '💢 Annoy! Choose which rival gets 2 cards disabled until they draw:', cands);
+        return;
+      }
+      const tgt = cands.sort((a, b) => b.hand.length - a.hand.length)[0] || rivals[0];
       if (tgt) {
         tgt.annoyed = Math.min(tgt.hand.length, tgt.annoyed + 2);
         pushLog(`💢 ${s.name} played ANNOY on ${tgt.name} — 2 cards disabled until they draw!`);
@@ -690,7 +713,12 @@ export const engine = (() => {
       pushLog(`🔎 ${s.name} searched the top ${k} cards, kept 1, and shuffled the rest!`);
       renderActiveGame();
     } else if (type === 'discard2') {
-      const tgt = richestRival || rivals[0];
+      const cands = rivals.filter(o => o.hand.length > 0);
+      if (seatIdx === 0 && cands.length > 1) {
+        askTarget('discard2', '🔥 Burn 2', '🔥 Discard (2×)! Choose which rival must burn 2 random cards:', cands);
+        return;
+      }
+      const tgt = cands.sort((a, b) => b.hand.length - a.hand.length)[0] || rivals[0];
       if (tgt && tgt.hand.length) {
         let burned = 0;
         for (let b = 0; b < 2 && tgt.hand.length > 0; b++) {
@@ -703,6 +731,10 @@ export const engine = (() => {
       }
       renderActiveGame();
     } else if (type === 'armageddon') {
+      if (seatIdx === 0 && rivals.length > 1) {
+        askTarget('armageddon', '⚖️ Duel', '⚖️ Armageddon! Choose which rival to duel for 😇 Godcat vs 😈 Devilcat:', rivals);
+        return;
+      }
       const tgt = richestRival || rivals[0];
       if (!tgt) { renderActiveGame(); return; }
       if (seatIdx === 0) {
@@ -753,9 +785,15 @@ export const engine = (() => {
         pushLog(`😡 ${s.name} snatched the RAGE CAT from ${prev.name} and burned 1 of their cards!`);
       }
       state.rageOwner = seatIdx;
-      if (richestRival) {
-        stealFrom(s, richestRival, true);
-        pushLog(`😡 ${s.name} wielded the Rage Cat and stole a card from ${richestRival.name}!`);
+      const cands = rivals.filter(o => o.hand.length > 0 || o.stash > 0);
+      if (seatIdx === 0 && cands.length > 1) {
+        askTarget('rage_cat', '😡 Steal', '😡 Rage Cat! Choose which rival to steal a random card from:', cands);
+        return;
+      }
+      const tgt = cands.sort((a, b) => b.hand.length - a.hand.length)[0];
+      if (tgt) {
+        stealFrom(s, tgt, true);
+        pushLog(`😡 ${s.name} wielded the Rage Cat and stole a card from ${tgt.name}!`);
       }
       renderActiveGame();
     } else if (type === 'betrayal') {
@@ -918,12 +956,16 @@ export const engine = (() => {
       s.hand.splice(hi, 1); s.hand.splice(lo, 1);
       state.discard.push(type, otherType);
       const targets = alive().filter(o => o.idx !== seatIdx && (o.hand.length > 0 || o.stash > 0));
+      Sound.card(); animateCardFlight(seatIdx, CARDS[type].icon, false);
+      if (seatIdx === 0 && targets.length > 1) {
+        askTarget('cat_pair', `${CARDS[type].icon} Steal`, `${CARDS[type].icon}+${CARDS[otherType].icon} Cat Pair! Choose which rival to steal a random card from:`, targets, `${CARDS[type].icon}+${CARDS[otherType].icon}`);
+        return;
+      }
       if (targets.length) {
         const tgt = targets.sort((a, b) => b.hand.length - a.hand.length)[0];
         stealFrom(s, tgt, true);
         pushLog(`${s.name} played ${CARDS[type].icon}+${CARDS[otherType].icon} pair and stole from ${tgt.name}!`);
       }
-      Sound.card(); animateCardFlight(seatIdx, CARDS[type].icon, false);
       renderActiveGame(); return;
     }
 
@@ -1069,15 +1111,82 @@ export const engine = (() => {
     renderActiveGame();
   }
 
+  function askTarget(actionKey, label, statusText, candidates, meta = '') {
+    state.phase = 'target';
+    state.targetAction = actionKey;
+    state.targetLabel = label;
+    state.targetPool = candidates.map(c => c.idx);
+    state.targetMeta = meta;
+    state.status = statusText;
+    renderActiveGame();
+  }
+
   function resolveTarget(targetIdx) {
     if (state.phase !== 'target') return;
+    const action = state.targetAction || 'target_attack';
+    const meta = state.targetMeta || '';
+    state.targetAction = null;
+    state.targetLabel = '';
+    state.targetPool = [];
+    state.targetMeta = '';
     state.phase = 'play';
+    const me = state.seats[0];
     const tgt = state.seats[targetIdx];
-    if (tgt && !tgt.dead) {
+    if (!tgt || tgt.dead) { renderActiveGame(); return; }
+
+    if (action === 'target_attack') {
       pushLog(`🎯 You targeted ${tgt.name} with Attack (2×)!`);
       endSubTurn(0, { targetIdx: tgt.idx });
-    } else {
-      endSubTurn(0, { passedAttack: true });
+    } else if (action === 'favor') {
+      stealFrom(me, tgt, false);
+      pushLog(`🎁 You took a Favor card from ${tgt.name}!`);
+      state.status = `🎁 Took a Favor card from ${tgt.name}! Continue your turn or Draw.`;
+      renderActiveGame();
+    } else if (action === 'mark') {
+      if (tgt.hand.length) {
+        const pick = tgt.hand[Math.floor(Math.random() * tgt.hand.length)];
+        tgt.marked = pick;
+        pushLog(`👁️ You marked ${tgt.name}'s ${CARDS[pick].icon} ${CARDS[pick].name}!`);
+        state.status = `👁️ Marked ${tgt.name}'s ${CARDS[pick].icon} ${CARDS[pick].name}!`;
+      }
+      renderActiveGame();
+    } else if (action === 'curse') {
+      tgt.blind = true;
+      pushLog(`🙈 You cursed ${tgt.name} with Curse of the Cat Butt (blind next turn)!`);
+      state.status = `🙈 ${tgt.name} is blinded for their next turn!`;
+      renderActiveGame();
+    } else if (action === 'annoy') {
+      tgt.annoyed = Math.min(tgt.hand.length, tgt.annoyed + 2);
+      pushLog(`💢 You played ANNOY on ${tgt.name} — 2 cards disabled until they draw!`);
+      state.status = `💢 Disabled 2 cards in ${tgt.name}'s hand!`;
+      renderActiveGame();
+    } else if (action === 'discard2') {
+      let burned = 0;
+      for (let b = 0; b < 2 && tgt.hand.length > 0; b++) {
+        const idx = Math.floor(Math.random() * tgt.hand.length);
+        const c = tgt.hand.splice(idx, 1)[0];
+        state.discard.push(c);
+        burned++;
+      }
+      pushLog(`🔥 You forced ${tgt.name} to discard ${burned} random card(s)!`);
+      state.status = `🔥 ${tgt.name} burned ${burned} card(s)!`;
+      renderActiveGame();
+    } else if (action === 'armageddon') {
+      state.armaGodSlot = Math.random() < 0.5 ? 0 : 1;
+      state.armaRivalIdx = tgt.idx;
+      state.phase = 'armageddon';
+      state.status = `⚖️ ARMAGEDDON vs ${tgt.name}! Pick Card A or Card B — one is 😇 Godcat, the other is 😈 Devilcat!`;
+      renderActiveGame();
+    } else if (action === 'rage_cat') {
+      stealFrom(me, tgt, true);
+      pushLog(`😡 You wielded the Rage Cat and stole a card from ${tgt.name}!`);
+      state.status = `😡 Stole a card from ${tgt.name} with Rage Cat!`;
+      renderActiveGame();
+    } else if (action === 'cat_pair') {
+      stealFrom(me, tgt, true);
+      pushLog(`You played ${meta} pair and stole a random card from ${tgt.name}!`);
+      state.status = `Stole a random card from ${tgt.name}!`;
+      renderActiveGame();
     }
   }
 
@@ -1179,8 +1288,8 @@ export const engine = (() => {
     }
     if (state.phase === 'armageddon') { resolveArmageddon(0); return; }
     if (state.phase === 'target') {
-      const r = alive().find(o => o.idx !== 0);
-      resolveTarget(r ? r.idx : 1);
+      const pool = state.targetPool.length ? state.targetPool : alive().filter(o => o.idx !== 0).map(o => o.idx);
+      resolveTarget(pool[0] ?? 1);
       return;
     }
     if (state.turn !== 0) return;
@@ -1311,7 +1420,7 @@ export const engine = (() => {
             </div>
           ` : state.phase === 'target' ? `
             <div class="flex flex-wrap justify-center gap-2">
-              ${aliveRivals.map(r => `<button data-action="ek-target" data-idx="${r.idx}" class="px-3.5 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold">🎯 Attack ${r.name} (${r.hand.length}c)</button>`).join('')}
+              ${(state.targetPool.length ? state.targetPool.map(i => state.seats[i]).filter(r => r && !r.dead) : aliveRivals).map(r => `<button data-action="ek-target" data-idx="${r.idx}" class="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold shadow">${state.targetLabel || '🎯 Target'} ${r.name} (${r.hand.length}c${r.stash > 0 ? ` · 🏰${r.stash}` : ''})</button>`).join('')}
             </div>
           ` : `
             <div class="flex flex-wrap justify-center gap-1.5 min-h-[118px] items-center">

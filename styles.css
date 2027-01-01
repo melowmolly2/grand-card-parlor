@@ -15,7 +15,57 @@ body {
   background: var(--felt-bg);
   box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.65), 0 12px 40px rgba(0, 0, 0, 0.5);
   border: 2px solid rgba(234, 179, 8, 0.22);
+  transition: box-shadow 0.25s ease;
 }
+
+/* Smooth Card & Table Animations */
+@keyframes cardDealIn {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes hintPulse {
+  0%, 100% { box-shadow: 0 0 0 3px #34d399, 0 0 14px rgba(52, 211, 153, 0.55); }
+  50% { box-shadow: 0 0 0 4px #6ee7b7, 0 0 26px rgba(52, 211, 153, 0.95); }
+}
+@keyframes arenaFadeIn {
+  0% { opacity: 0.45; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes toastPop {
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(0.95); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes tableShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+@keyframes winGlow {
+  0%, 100% { box-shadow: inset 0 0 80px rgba(0,0,0,0.65), 0 12px 40px rgba(0,0,0,0.5); }
+  40% { box-shadow: inset 0 0 90px rgba(16,185,129,0.35), 0 0 36px rgba(250,204,21,0.35); }
+}
+@keyframes confettiFall {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.6); }
+}
+
+.arena-switch { animation: arenaFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.table-shake { animation: tableShake 0.38s ease; }
+.table-win-glow { animation: winGlow 0.9s ease; }
+.toast-pop { animation: toastPop 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+
+.confetti-piece {
+  position: fixed;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 60;
+  animation: confettiFall 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 .playing-card {
   width: 68px;
   height: 98px;
@@ -29,21 +79,25 @@ body {
   justify-content: space-between;
   padding: 5px 6px;
   user-select: none;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease;
   flex-shrink: 0;
+  animation: cardDealIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+.playing-card:nth-child(2) { animation-delay: 18ms; }
+.playing-card:nth-child(3) { animation-delay: 36ms; }
+.playing-card:nth-child(4) { animation-delay: 54ms; }
+.playing-card:nth-child(5) { animation-delay: 72ms; }
+.playing-card:nth-child(6) { animation-delay: 90ms; }
+.playing-card:nth-child(n+7) { animation-delay: 105ms; }
+
 .playing-card.card-sm {
   width: 52px;
   height: 74px;
   padding: 3px 4px;
   border-radius: 7px;
 }
-.playing-card.card-red {
-  color: #dc2626;
-}
-.playing-card.card-black {
-  color: #0f172a;
-}
+.playing-card.card-red { color: #dc2626; }
+.playing-card.card-black { color: #0f172a; }
 .playing-card.card-back {
   background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 45%, #172554 100%);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 0 0 3px #f8fafc, inset 0 0 0 5px #3b82f6;
@@ -58,61 +112,59 @@ body {
   font-size: 22px;
   color: rgba(255, 255, 255, 0.45);
 }
-.playing-card.card-playable {
-  cursor: pointer;
-}
+.playing-card.card-playable { cursor: pointer; }
 .playing-card.card-playable:hover {
-  transform: translateY(-9px);
-  box-shadow: 0 12px 22px rgba(0, 0, 0, 0.55), 0 0 0 2px #facc15;
+  transform: translateY(-10px) scale(1.03);
+  box-shadow: 0 14px 24px rgba(0, 0, 0, 0.55), 0 0 0 2px #facc15;
   z-index: 20;
 }
 .playing-card.card-selected {
-  transform: translateY(-13px);
-  box-shadow: 0 14px 24px rgba(234, 179, 8, 0.35), 0 0 0 2.5px #facc15;
+  transform: translateY(-14px) scale(1.04);
+  box-shadow: 0 16px 26px rgba(234, 179, 8, 0.38), 0 0 0 2.5px #facc15;
   z-index: 25;
 }
 .playing-card.card-hint {
-  box-shadow: 0 0 0 3px #34d399, 0 0 18px rgba(52, 211, 153, 0.65);
+  animation: hintPulse 1.25s ease-in-out infinite;
 }
 .playing-card.card-dim {
   opacity: 0.48;
   filter: grayscale(20%);
   cursor: not-allowed;
 }
-.card-overlap > .playing-card:not(:first-child) {
-  margin-left: -18px;
+
+/* UNO Card Themes */
+.uno-card {
+  border: 2.5px solid #f8fafc;
+  color: #ffffff !important;
+  font-weight: 800;
 }
-.card-overlap-tight > .playing-card:not(:first-child) {
-  margin-left: -26px;
-}
-.solitaire-col > .playing-card:not(:first-child) {
-  margin-top: -52px;
-}
-.solitaire-col > .playing-card.card-back:not(:last-child) {
-  margin-bottom: -14px;
-}
+.uno-R { background: linear-gradient(150deg, #ef4444 0%, #b91c1c 100%) !important; }
+.uno-Y { background: linear-gradient(150deg, #facc15 0%, #ca8a04 100%) !important; color: #0f172a !important; }
+.uno-G { background: linear-gradient(150deg, #22c55e 0%, #15803d 100%) !important; }
+.uno-B { background: linear-gradient(150deg, #3b82f6 0%, #1d4ed8 100%) !important; }
+.uno-W { background: linear-gradient(135deg, #0f172a 0%, #334155 50%, #1e293b 100%) !important; }
+
+.card-overlap > .playing-card:not(:first-child) { margin-left: -18px; }
+.card-overlap-tight > .playing-card:not(:first-child) { margin-left: -26px; }
+
+/* Solitaire / FreeCell / Spider vertical cascade stacks */
+.solitaire-col > .playing-card:not(:first-child) { margin-top: -54px; }
+.solitaire-col-tight > .playing-card:not(:first-child) { margin-top: -60px; }
+
 @media (max-width: 640px) {
-  .playing-card {
-    width: 56px;
-    height: 82px;
-    padding: 4px 5px;
+  .playing-card { width: 56px; height: 82px; padding: 4px 5px; }
+  .playing-card.card-sm { width: 44px; height: 64px; }
+  .card-overlap > .playing-card:not(:first-child) { margin-left: -20px; }
+  .solitaire-col > .playing-card:not(:first-child) { margin-top: -46px; }
+  .solitaire-col-tight > .playing-card:not(:first-child) { margin-top: -50px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playing-card, .arena-switch, .table-shake, .table-win-glow, .toast-pop, .confetti-piece {
+    animation: none !important;
+    transition: none !important;
   }
-  .playing-card.card-sm {
-    width: 44px;
-    height: 64px;
-  }
-  .card-overlap > .playing-card:not(:first-child) {
-    margin-left: -20px;
-  }
 }
-.scrollbar-thin::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.scrollbar-thin::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
-}
-.scrollbar-thin::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3);
-  border-radius: 9999px;
-}
+
+.scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scrollbar-thin::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }

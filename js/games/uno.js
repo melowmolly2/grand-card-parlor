@@ -1,0 +1,290 @@
+import { Sound } from '../core/sound.js';
+import { shuffle } from '../core/cards.js';
+import {
+  getHintCardIdx, recordResult, pushLog, showToast,
+  clearHint, renderActiveGame, setBrainMetrics
+} from '../core/ui.js';
+
+export const meta = {
+  id: 'uno',
+  name: 'UNO',
+  icon: '🌈',
+  badge: 'Deck-EV & Color Control',
+  sub: '4-player action shedding · Skip, Reverse, +2, Wild & +4',
+  algo: 'Remaining-Deck EV + Color-Control & Attack-Timing Solver',
+  rules: 'Match the top discard by Color or Symbol/Number, or play a Wild / Wild +4. Action cards: Skip (next loses turn), Reverse (flips direction), +2 (next draws 2 & skipped), Wild +4 (choose color, next draws 4). First player to 0 cards wins!'
+};
+
+export const engine = (() => {
+  const SEATS = ['You', 'East Bot', 'North Bot', 'West Bot'];
+  const COLORS = ['R', 'Y', 'G', 'B'];
+  const COLOR_NAMES = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
+
+  const state = {
+    deck: [],
+    discard: [],
+    hands: [[], [], [], []],
+    activeColor: 'R',
+    turn: 0,
+    dir: 1,
+    pendingWild: null,
+    phase: 'idle', // idle | play | pickColor | done
+    status: 'Click New Game to deal UNO!',
+    timer: null
+  };
+
+  function makeUnoDeck() {
+    const d = [];
+    let uid = 0;
+    for (const col of COLORS) {
+      d.push({ col, val: '0', id: uid++ });
+      for (const v of ['1','2','3','4','5','6','7','8','9','Skip','Rev','+2']) {
+        d.push({ col, val: v, id: uid++ });
+        d.push({ col, val: v, id: uid++ });
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      d.push({ col: 'W', val: 'Wild', id: uid++ });
+      d.push({ col: 'W', val: '+4', id: uid++ });
+    }
+    return shuffle(d);
+  }
+
+  function renderUnoCard(c, opts = {}) {
+    const { playable = false, dim = false, hint = false, small = false, action = '', idx = '' } = opts;
+    const cls = ['playing-card', 'uno-card', `uno-${c.col}`];
+    if (small) cls.push('card-sm');
+    if (playable) cls.push('card-playable');
+    if (dim) cls.push('card-dim');
+    if (hint) cls.push('card-hint');
+    const sym = c.val === 'Skip' ? '⊘' : c.val === 'Rev' ? '⇄' : c.val === 'Wild' ? '★' : c.val;
+    return `
+      <div class="${cls.join(' ')}" ${action ? `data-action="${action}" data-idx="${idx}"` : ''}>
+        <div class="text-[11px] leading-none font-extrabold">${c.val}</div>
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none ${small ? 'text-lg' : 'text-2xl'} font-black">${sym}</div>
+        <div class="text-[11px] leading-none font-extrabold self-end rotate-180">${c.val}</div>
+      </div>
+    `;
+  }
+
+  function canPlay(c) {
+    const top = state.discard[state.discard.length - 1];
+    if (!top) return true;
+    return c.col === 'W' || c.col === state.activeColor || c.val === top.val;
+  }
+
+  function drawOne() {
+    if (!state.deck.length && state.discard.length > 1) {
+      const top = state.discard.pop();
+      state.deck = shuffle(state.discard);
+      state.discard = [top];
+    }
+    return state.deck.pop();
+  }
+
+  function bestColorFor(seat) {
+    const cnt = { R: 0, Y: 0, G: 0, B: 0 };
+    for (const c of state.hands[seat]) if (c.col !== 'W') cnt[c.col]++;
+    return COLORS.slice().sort((a, b) => cnt[b] - cnt[a])[0];
+  }
+
+  function bestBotChoice(seat) {
+    const hand = state.hands[seat];
+    const legal = [];
+    hand.forEach((c, i) => { if (canPlay(c)) legal.push({ i, c }); });
+    if (!legal.length) return { action: 'draw' };
+    const nextSeat = (seat + state.dir + 4) % 4;
+    const nextLow = state.hands[nextSeat].length <= 2;
+
+    const scored = legal.map(({ i, c }) => {
+      let sc = 0;
+      if (c.col === 'W') sc = c.val === '+4' ? (nextLow ? 45 : 8) : 12; // save wilds unless attacking low next player
+      else if (c.val === '+2' || c.val === 'Skip' || c.val === 'Rev') sc = nextLow ? 50 : 28;
+      else sc = 22 + Number(c.val) * 0.5;
+      // Bonus for switching to our dominant color
+      if (c.col === bestColorFor(seat)) sc += 6;
+      return { i, c, sc };
+    }).sort((a, b) => b.sc - a.sc);
+    return { action: 'play', idx: scored[0].i, card: scored[0].c, color: bestColorFor(seat) };
+  }
+
+  function newGame() {
+    clearTimeout(state.timer);
+    clearHint();
+    state.deck = makeUnoDeck();
+    state.hands = [[], [], [], []];
+    for (let i = 0; i < 7; i++) for (let s = 0; s < 4; s++) state.hands[s].push(state.deck.pop());
+    let first = state.deck.pop();
+    while (first.col === 'W') { state.deck.unshift(first); first = state.deck.pop(); }
+    state.discard = [first];
+    state.activeColor = first.col;
+    state.turn = 0;
+    state.dir = 1;
+    state.pendingWild = null;
+    state.phase = 'play';
+    state.status = `UNO started! Top card: ${COLOR_NAMES[first.col]} ${first.val}. Your turn.`;
+    Sound.card();
+    pushLog(`UNO dealt. Starting card: ${COLOR_NAMES[first.col]} ${first.val}.`);
+    renderActiveGame();
+  }
+
+  function finishPlay(seat, card, chosenColor) {
+    state.discard.push(card);
+    state.activeColor = card.col === 'W' ? chosenColor : card.col;
+    clearHint();
+    Sound.card();
+    pushLog(`${SEATS[seat]} played ${card.col === 'W' ? `${card.val} → ${COLOR_NAMES[state.activeColor]}` : `${COLOR_NAMES[card.col]} ${card.val}`}.`);
+
+    if (state.hands[seat].length === 0) {
+      state.phase = 'done';
+      recordResult('uno', seat === 0 ? 'win' : 'loss');
+      state.status = seat === 0 ? 'UNO VICTORY! You emptied your hand!' : `${SEATS[seat]} won UNO!`;
+      renderActiveGame();
+      return;
+    }
+
+    let step = 1;
+    if (card.val === 'Rev') { state.dir *= -1; }
+    else if (card.val === 'Skip') { step = 2; }
+    else if (card.val === '+2' || card.val === '+4') {
+      const victim = (seat + state.dir + 4) % 4;
+      const n = card.val === '+4' ? 4 : 2;
+      for (let k = 0; k < n; k++) { const d = drawOne(); if (d) state.hands[victim].push(d); }
+      pushLog(`${SEATS[victim]} drew ${n} cards and was skipped!`);
+      step = 2;
+    }
+
+    state.turn = (seat + state.dir * step + 8) % 4;
+    state.phase = 'play';
+    state.status = state.turn === 0 ? `Your turn! Active color: ${COLOR_NAMES[state.activeColor]}.` : `${SEATS[state.turn]} thinking...`;
+    renderActiveGame();
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 480);
+  }
+
+  function playIdx(seat, idx) {
+    const card = state.hands[seat][idx];
+    if (!canPlay(card)) { if (seat === 0) showToast('Card must match active color or symbol.'); return; }
+    state.hands[seat].splice(idx, 1);
+    if (card.col === 'W' && seat === 0) {
+      state.pendingWild = card;
+      state.phase = 'pickColor';
+      state.status = 'Choose the next active color!';
+      renderActiveGame();
+      return;
+    }
+    finishPlay(seat, card, bestColorFor(seat));
+  }
+
+  function doDraw(seat) {
+    const c = drawOne();
+    if (c) state.hands[seat].push(c);
+    clearHint();
+    Sound.card();
+    pushLog(`${SEATS[seat]} drew 1 card.`);
+    state.turn = (seat + state.dir + 4) % 4;
+    state.status = state.turn === 0 ? `Your turn! Active color: ${COLOR_NAMES[state.activeColor]}.` : `${SEATS[state.turn]} thinking...`;
+    renderActiveGame();
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 460);
+  }
+
+  function runBotTurn() {
+    if (state.phase !== 'play' || state.turn === 0) return;
+    const dec = bestBotChoice(state.turn);
+    if (dec.action === 'play') playIdx(state.turn, dec.idx);
+    else doDraw(state.turn);
+  }
+
+  function updateBrain() {
+    if (state.phase === 'idle') {
+      setBrainMetrics('<div class="text-slate-400">Deal UNO to inspect Color-Control & Attack-Timing EV.</div>');
+      return;
+    }
+    const dom = bestColorFor(0);
+    setBrainMetrics(`
+      <div class="flex justify-between"><span class="text-slate-400">Active Color</span><span class="font-bold text-amber-300">${COLOR_NAMES[state.activeColor]}</span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Your Dominant Color</span><span class="font-bold text-emerald-300">${COLOR_NAMES[dom]}</span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Direction</span><span class="font-bold">${state.dir === 1 ? 'Clockwise ↻' : 'Counter ↺'}</span></div>
+    `);
+  }
+
+  function getHint() {
+    if (state.phase === 'idle' || state.phase === 'done') return { html: 'Click <strong>New Game</strong> to play UNO.' };
+    if (state.phase === 'pickColor') return { html: `Optimal Color: <strong>${COLOR_NAMES[bestColorFor(0)]}</strong> (most cards in your hand).` };
+    if (state.turn !== 0) return { html: 'Waiting for bots...' };
+    const dec = bestBotChoice(0);
+    if (dec.action === 'draw') return { html: 'No legal play — click <strong>Draw Card</strong>.' };
+    return { html: `Optimal Play: <strong>${dec.card.col === 'W' ? dec.card.val : `${COLOR_NAMES[dec.card.col]} ${dec.card.val}`}</strong>.`, cardIdx: dec.idx };
+  }
+
+  function botPlayTurn() {
+    if (state.phase === 'idle' || state.phase === 'done') { newGame(); return; }
+    if (state.phase === 'pickColor') { finishPlay(0, state.pendingWild, bestColorFor(0)); state.pendingWild = null; return; }
+    if (state.turn !== 0) return;
+    const dec = bestBotChoice(0);
+    if (dec.action === 'play') {
+      const card = state.hands[0].splice(dec.idx, 1)[0];
+      finishPlay(0, card, bestColorFor(0));
+    } else doDraw(0);
+  }
+
+  function onAction(act, idx) {
+    if (act === 'uno-new') newGame();
+    else if (act === 'uno-play' && state.phase === 'play' && state.turn === 0) playIdx(0, idx);
+    else if (act === 'uno-draw' && state.phase === 'play' && state.turn === 0) doDraw(0);
+    else if (act.startsWith('uno-col-') && state.phase === 'pickColor') {
+      const c = state.pendingWild;
+      state.pendingWild = null;
+      finishPlay(0, c, act.slice(-1));
+    }
+  }
+
+  function render() {
+    const top = state.discard[state.discard.length - 1];
+    return `
+      <div class="flex flex-col gap-4 h-full justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-sm font-medium text-emerald-100">${state.status}</div>
+          <button data-action="uno-new" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">New Game</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+          ${[1, 2, 3].map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${SEATS[s]}</div><div class="${state.hands[s].length === 1 ? 'text-rose-400 font-bold' : 'text-slate-400'}">${state.hands[s].length} cards ${state.hands[s].length === 1 ? '· UNO!' : ''}</div></div>`).join('')}
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-6 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
+          <div class="flex flex-col items-center gap-1">
+            <span class="text-[10px] text-slate-400 uppercase font-semibold">Deck (${state.deck.length})</span>
+            <div data-action="${state.phase === 'play' && state.turn === 0 ? 'uno-draw' : ''}" class="playing-card card-sm card-back ${state.phase === 'play' && state.turn === 0 ? 'card-playable' : ''}"></div>
+          </div>
+          <div class="flex flex-col items-center gap-1">
+            <span class="text-[10px] text-amber-300 uppercase font-semibold">Active: ${COLOR_NAMES[state.activeColor]}</span>
+            ${top ? renderUnoCard(top, { small: true }) : '<div class="text-xs text-slate-500">—</div>'}
+          </div>
+          ${state.phase === 'pickColor' ? `
+            <div class="flex flex-col gap-1.5 items-center">
+              <span class="text-xs font-bold text-amber-300">Pick Color</span>
+              <div class="flex gap-1.5">
+                <button data-action="uno-col-R" class="w-8 h-8 rounded-lg bg-red-600 hover:bg-red-500 font-bold text-xs">R</button>
+                <button data-action="uno-col-Y" class="w-8 h-8 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold text-xs">Y</button>
+                <button data-action="uno-col-G" class="w-8 h-8 rounded-lg bg-green-600 hover:bg-green-500 font-bold text-xs">G</button>
+                <button data-action="uno-col-B" class="w-8 h-8 rounded-lg bg-blue-600 hover:bg-blue-500 font-bold text-xs">B</button>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-2 font-semibold">Your Hand (${state.hands[0].length})</div>
+          <div class="flex flex-wrap justify-center gap-1.5">
+            ${state.hands[0].map((c, i) => {
+              const ok = state.phase === 'play' && state.turn === 0 && canPlay(c);
+              return renderUnoCard(c, { playable: ok, dim: state.phase === 'play' && state.turn === 0 && !ok, hint: getHintCardIdx() === i, action: ok ? 'uno-play' : '', idx: i });
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return { render, onAction, updateBrain, getHint, botPlayTurn };
+})();

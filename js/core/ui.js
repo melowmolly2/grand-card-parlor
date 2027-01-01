@@ -1,4 +1,4 @@
-// Shared UI state bus: stats, decision log, hints, toast, and re-render hook
+// Shared UI state bus: stats, decision log, hints, toast, win/loss animations, and re-render hook
 import { Sound } from './sound.js';
 
 let renderCallback = () => {};
@@ -43,10 +43,46 @@ export function resetAllStats() {
   showToast('Session scoreboard reset.');
 }
 
+export function triggerWinConfetti() {
+  if (typeof document === 'undefined' || !document.body) return;
+  const arena = document.getElementById('game-arena');
+  if (arena) {
+    arena.classList.remove('table-win-glow');
+    void arena.offsetWidth;
+    arena.classList.add('table-win-glow');
+  }
+  const colors = ['#facc15', '#34d399', '#38bdf8', '#f472b6', '#fb923c', '#a78bfa'];
+  const cx = window.innerWidth ? window.innerWidth * 0.42 : 480;
+  const cy = window.innerHeight ? window.innerHeight * 0.35 : 260;
+  for (let i = 0; i < 24; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.35;
+    const dist = 70 + Math.random() * 140;
+    el.style.left = `${cx}px`;
+    el.style.top = `${cy}px`;
+    el.style.background = colors[i % colors.length];
+    el.style.setProperty('--dx', `${(Math.cos(angle) * dist).toFixed(0)}px`);
+    el.style.setProperty('--dy', `${(Math.sin(angle) * dist + 60).toFixed(0)}px`);
+    el.style.setProperty('--rot', `${(Math.random() * 520 - 260).toFixed(0)}deg`);
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+}
+
+export function triggerTableShake() {
+  if (typeof document === 'undefined') return;
+  const arena = document.getElementById('game-arena');
+  if (!arena) return;
+  arena.classList.remove('table-shake');
+  void arena.offsetWidth;
+  arena.classList.add('table-shake');
+}
+
 export function recordResult(gameId, res) {
   if (!stats[gameId]) stats[gameId] = { w: 0, l: 0, t: 0 };
-  if (res === 'win') { stats[gameId].w++; Sound.win(); }
-  else if (res === 'loss') { stats[gameId].l++; Sound.lose(); }
+  if (res === 'win') { stats[gameId].w++; Sound.win(); triggerWinConfetti(); }
+  else if (res === 'loss') { stats[gameId].l++; Sound.lose(); triggerTableShake(); }
   else { stats[gameId].t++; }
   saveStats();
   renderStats();
@@ -63,7 +99,9 @@ export function showToast(msg) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = msg;
-  el.classList.remove('hidden');
+  el.classList.remove('hidden', 'toast-pop');
+  void el.offsetWidth;
+  el.classList.add('toast-pop');
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => el.classList.add('hidden'), 2400);
 }

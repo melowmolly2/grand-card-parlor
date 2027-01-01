@@ -1,5 +1,5 @@
-// Grand Card Parlor — Modular ES Entry Point & Game Registry
-// To add a new game: create js/games/<id>.js exporting { meta, engine }, import it below, and add it to GAME_MODULES.
+// Grand Card Parlor — Modular ES Entry Point & 27-Game Registry
+// To add a new game: create js/games/<id>.js exporting { meta, engine }, import it below, and add it to GAME_ENTRIES.
 
 import { Sound } from './core/sound.js';
 import {
@@ -10,46 +10,101 @@ import {
 
 import * as blackjack from './games/blackjack.js';
 import * as holdem from './games/holdem.js';
+import * as omaha from './games/omaha.js';
 import * as kuhn from './games/kuhn.js';
-import * as gin from './games/gin.js';
-import * as hearts from './games/hearts.js';
-import * as spades from './games/spades.js';
+import * as videopoker from './games/videopoker.js';
+import * as threecard from './games/threecard.js';
+import * as baccarat from './games/baccarat.js';
 import * as tienlen from './games/tienlen.js';
 import * as phom from './games/phom.js';
 import * as maubinh from './games/maubinh.js';
+import * as samloc from './games/samloc.js';
+import * as xidach from './games/xidach.js';
+import * as bigtwo from './games/bigtwo.js';
+import * as lieng from './games/lieng.js';
+import * as hearts from './games/hearts.js';
+import * as spades from './games/spades.js';
 import * as euchre from './games/euchre.js';
+import * as bridge from './games/bridge.js';
+import * as ohhell from './games/ohhell.js';
+import * as gin from './games/gin.js';
 import * as durak from './games/durak.js';
-import * as videopoker from './games/videopoker.js';
-import * as baccarat from './games/baccarat.js';
 import * as crazy8 from './games/crazy8.js';
+import * as uno from './games/uno.js';
+import * as president from './games/president.js';
 import * as klondike from './games/klondike.js';
+import * as freecell from './games/freecell.js';
+import * as spider from './games/spider.js';
 
-const GAME_MODULES = [
-  blackjack,
-  holdem,
-  kuhn,
-  gin,
-  hearts,
-  spades,
-  tienlen,
-  phom,
-  maubinh,
-  euchre,
-  durak,
-  videopoker,
-  baccarat,
-  crazy8,
-  klondike
+const GAME_ENTRIES = [
+  // Casino & Poker
+  { mod: blackjack, cat: 'casino' },
+  { mod: holdem, cat: 'casino' },
+  { mod: omaha, cat: 'casino' },
+  { mod: kuhn, cat: 'casino' },
+  { mod: videopoker, cat: 'casino' },
+  { mod: threecard, cat: 'casino' },
+  { mod: baccarat, cat: 'casino' },
+  // Vietnamese & Asian
+  { mod: tienlen, cat: 'asian' },
+  { mod: phom, cat: 'asian' },
+  { mod: maubinh, cat: 'asian' },
+  { mod: samloc, cat: 'asian' },
+  { mod: xidach, cat: 'asian' },
+  { mod: bigtwo, cat: 'asian' },
+  { mod: lieng, cat: 'asian' },
+  // Trick-Taking
+  { mod: hearts, cat: 'trick' },
+  { mod: spades, cat: 'trick' },
+  { mod: euchre, cat: 'trick' },
+  { mod: bridge, cat: 'trick' },
+  { mod: ohhell, cat: 'trick' },
+  // Shedding, Rummy & Battle
+  { mod: gin, cat: 'shedding' },
+  { mod: durak, cat: 'shedding' },
+  { mod: crazy8, cat: 'shedding' },
+  { mod: uno, cat: 'shedding' },
+  { mod: president, cat: 'shedding' },
+  // Solitaire
+  { mod: klondike, cat: 'solitaire' },
+  { mod: freecell, cat: 'solitaire' },
+  { mod: spider, cat: 'solitaire' }
 ];
 
-const REGISTRY = Object.fromEntries(GAME_MODULES.map(m => [m.meta.id, m]));
+const CATEGORIES = [
+  { id: 'all', label: 'All (27)' },
+  { id: 'casino', label: 'Casino & Poker' },
+  { id: 'asian', label: 'Vietnamese & Asian' },
+  { id: 'trick', label: 'Trick-Taking' },
+  { id: 'shedding', label: 'Shedding & Rummy' },
+  { id: 'solitaire', label: 'Solitaire' }
+];
+
+const REGISTRY = Object.fromEntries(GAME_ENTRIES.map(e => [e.mod.meta.id, e.mod]));
+let activeCategory = 'all';
 let brainVisible = true;
+
+function renderCategories() {
+  const bar = document.getElementById('cat-tabs');
+  if (!bar) return;
+  bar.innerHTML = CATEGORIES.map(c => `
+    <button data-cat="${c.id}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition ${
+      activeCategory === c.id
+        ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50'
+        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+    }">${c.label}</button>
+  `).join('');
+}
 
 function renderTabs() {
   const nav = document.getElementById('game-tabs');
   if (!nav) return;
   const activeId = getActiveGameId();
-  nav.innerHTML = GAME_MODULES.map(({ meta }) => {
+  const visible = activeCategory === 'all'
+    ? GAME_ENTRIES
+    : GAME_ENTRIES.filter(e => e.cat === activeCategory);
+
+  nav.innerHTML = visible.map(({ mod: { meta } }) => {
     const active = meta.id === activeId;
     return `
       <button data-tab="${meta.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
@@ -63,7 +118,7 @@ function renderTabs() {
   }).join('');
 }
 
-function renderGameView() {
+function renderGameView(animateSwitch = false) {
   const mod = REGISTRY[getActiveGameId()];
   if (!mod) return;
   const { meta, engine } = mod;
@@ -74,7 +129,14 @@ function renderGameView() {
   document.getElementById('brain-algo-name').textContent = meta.algo;
 
   const arena = document.getElementById('game-arena');
-  if (arena) arena.innerHTML = engine.render();
+  if (arena) {
+    arena.innerHTML = engine.render();
+    if (animateSwitch) {
+      arena.classList.remove('arena-switch');
+      void arena.offsetWidth;
+      arena.classList.add('arena-switch');
+    }
+  }
 
   engine.updateBrain();
   renderStats();
@@ -87,7 +149,7 @@ function switchGame(id) {
   clearHint();
   Sound.click();
   renderTabs();
-  renderGameView();
+  renderGameView(true);
 }
 
 function openRulesModal() {
@@ -112,13 +174,23 @@ function openRulesModal() {
 }
 
 function bindEvents() {
-  // Game tabs
+  const catBar = document.getElementById('cat-tabs');
+  if (catBar) {
+    catBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cat]');
+      if (!btn) return;
+      activeCategory = btn.dataset.cat;
+      Sound.click();
+      renderCategories();
+      renderTabs();
+    });
+  }
+
   document.getElementById('game-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-tab]');
     if (btn) switchGame(btn.dataset.tab);
   });
 
-  // Delegated clicks inside felt arena
   document.getElementById('game-arena').addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -129,7 +201,6 @@ function bindEvents() {
     if (mod) mod.engine.onAction(act, idx);
   });
 
-  // Optimal Hint
   document.getElementById('btn-hint').addEventListener('click', () => {
     const mod = REGISTRY[getActiveGameId()];
     if (!mod) return;
@@ -138,7 +209,6 @@ function bindEvents() {
     if (h && h.html) showHint(h.html, h.cardIdx ?? null);
   });
 
-  // Bot Play Turn
   document.getElementById('btn-autoplay').addEventListener('click', () => {
     const mod = REGISTRY[getActiveGameId()];
     if (!mod) return;
@@ -146,13 +216,11 @@ function bindEvents() {
     mod.engine.botPlayTurn();
   });
 
-  // Close Hint
   document.getElementById('btn-close-hint').addEventListener('click', () => {
     clearHint();
     renderActiveGame();
   });
 
-  // Toggle Bot Brain column
   document.getElementById('btn-toggle-brain').addEventListener('click', () => {
     brainVisible = !brainVisible;
     const brainCol = document.getElementById('brain-col');
@@ -163,13 +231,11 @@ function bindEvents() {
     Sound.click();
   });
 
-  // Toggle Sound
   document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
     const muted = Sound.toggle();
     e.currentTarget.textContent = muted ? '🔇' : '🔊';
   });
 
-  // Rules Modal
   document.getElementById('btn-rules').addEventListener('click', openRulesModal);
   document.getElementById('btn-close-modal').addEventListener('click', () => {
     document.getElementById('rules-modal').classList.add('hidden');
@@ -178,15 +244,14 @@ function bindEvents() {
     if (e.target.id === 'rules-modal') e.currentTarget.classList.add('hidden');
   });
 
-  // Reset Stats
   document.getElementById('btn-reset-stats').addEventListener('click', resetAllStats);
 }
 
-// Boot
 initUI({
-  gameIds: GAME_MODULES.map(m => m.meta.id),
-  onRender: renderGameView
+  gameIds: GAME_ENTRIES.map(e => e.mod.meta.id),
+  onRender: () => renderGameView(false)
 });
 bindEvents();
+renderCategories();
 renderTabs();
-renderGameView();
+renderGameView(true);

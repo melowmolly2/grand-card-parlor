@@ -1,0 +1,118 @@
+:root {
+  --felt-bg: radial-gradient(ellipse at 50% 35%, #14533c 0%, #0b3325 58%, #071e16 100%);
+  --gold: #eab308;
+}
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: #07110e;
+  color: #f1f5f9;
+  overflow-x: hidden;
+}
+.font-mono-code {
+  font-family: 'JetBrains Mono', monospace;
+}
+.felt-table {
+  background: var(--felt-bg);
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.65), 0 12px 40px rgba(0, 0, 0, 0.5);
+  border: 2px solid rgba(234, 179, 8, 0.22);
+}
+.playing-card {
+  width: 68px;
+  height: 98px;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #ffffff 0%, #f8fafc 70%, #eef2f6 100%);
+  color: #0f172a;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(15, 23, 42, 0.14);
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5px 6px;
+  user-select: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  flex-shrink: 0;
+}
+.playing-card.card-sm {
+  width: 52px;
+  height: 74px;
+  padding: 3px 4px;
+  border-radius: 7px;
+}
+.playing-card.card-red {
+  color: #dc2626;
+}
+.playing-card.card-black {
+  color: #0f172a;
+}
+.playing-card.card-back {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 45%, #172554 100%);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 0 0 3px #f8fafc, inset 0 0 0 5px #3b82f6;
+}
+.playing-card.card-back::after {
+  content: '✦';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.playing-card.card-playable {
+  cursor: pointer;
+}
+.playing-card.card-playable:hover {
+  transform: translateY(-9px);
+  box-shadow: 0 12px 22px rgba(0, 0, 0, 0.55), 0 0 0 2px #facc15;
+  z-index: 20;
+}
+.playing-card.card-selected {
+  transform: translateY(-13px);
+  box-shadow: 0 14px 24px rgba(234, 179, 8, 0.35), 0 0 0 2.5px #facc15;
+  z-index: 25;
+}
+.playing-card.card-hint {
+  box-shadow: 0 0 0 3px #34d399, 0 0 18px rgba(52, 211, 153, 0.65);
+}
+.playing-card.card-dim {
+  opacity: 0.48;
+  filter: grayscale(20%);
+  cursor: not-allowed;
+}
+.card-overlap > .playing-card:not(:first-child) {
+  margin-left: -18px;
+}
+.card-overlap-tight > .playing-card:not(:first-child) {
+  margin-left: -26px;
+}
+.solitaire-col > .playing-card:not(:first-child) {
+  margin-top: -52px;
+}
+.solitaire-col > .playing-card.card-back:not(:last-child) {
+  margin-bottom: -14px;
+}
+@media (max-width: 640px) {
+  .playing-card {
+    width: 56px;
+    height: 82px;
+    padding: 4px 5px;
+  }
+  .playing-card.card-sm {
+    width: 44px;
+    height: 64px;
+  }
+  .card-overlap > .playing-card:not(:first-child) {
+    margin-left: -20px;
+  }
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}

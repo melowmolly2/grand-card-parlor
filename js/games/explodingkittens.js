@@ -141,6 +141,7 @@ export const engine = (() => {
     targetLabel: '',
     targetPool: [],
     targetMeta: '',
+    pendingNope: null,
     barkingOwner: -1,
     rageOwner: -1,
     peek: null,
@@ -267,6 +268,7 @@ export const engine = (() => {
     state.peek = null;
     state.barkingOwner = -1;
     state.rageOwner = -1;
+    state.pendingNope = null;
     state.digCard = null;
     state.searchCards = [];
     state.phase = 'play';
@@ -961,6 +963,13 @@ export const engine = (() => {
         askTarget('cat_pair', `${CARDS[type].icon} Steal`, `${CARDS[type].icon}+${CARDS[otherType].icon} Cat Pair! Choose which rival to steal a random card from:`, targets, `${CARDS[type].icon}+${CARDS[otherType].icon}`);
         return;
       }
+      if (seatIdx !== 0 && humanUsableNope().any) {
+        state.pendingNope = { actorIdx: seatIdx, type, isCatPair: true, otherType };
+        state.phase = 'nope_window';
+        state.status = `🚫 ${s.name} played ${CARDS[type].icon}+${CARDS[otherType].icon} Cat Pair to steal a card! Nope it or Allow?`;
+        renderActiveGame();
+        return;
+      }
       if (targets.length) {
         const tgt = targets.sort((a, b) => b.hand.length - a.hand.length)[0];
         stealFrom(s, tgt, true);
@@ -974,12 +983,95 @@ export const engine = (() => {
     state.discard.push(type);
     Sound.card(); animateCardFlight(seatIdx, CARDS[type].icon, type === 'attack' || type === 'target_attack' || type === 'catomic' || type === 'armageddon');
 
+    if (seatIdx !== 0 && type !== 'defuse_tb' && humanUsableNope().any) {
+      state.pendingNope = { actorIdx: seatIdx, type, isCatPair: false };
+      state.phase = 'nope_window';
+      state.status = `🚫 ${s.name} played ${CARDS[type].icon} ${CARDS[type].name}! Play Nope or Allow?`;
+      renderActiveGame();
+      return;
+    }
+
     if (tryBotNope(seatIdx, type)) {
       state.status = `🚫 ${CARDS[type].name} was NOPED!`;
       renderActiveGame(); return;
     }
 
     executeActionCard(seatIdx, type, false);
+  }
+
+  function humanUsableNope() {
+    const me = state.seats[0];
+    if (!me || me.dead) return { nopeIdx: -1, superIdx: -1, any: false };
+    const nopeIdx = me.hand.findIndex((c, i) => c === 'nope' && !(me.annoyed > 0 && i < me.annoyed));
+    const superIdx = me.hand.findIndex((c, i) => c === 'super_nope' && !(me.annoyed > 0 && i < me.annoyed));
+    return { nopeIdx, superIdx, any: nopeIdx >= 0 || superIdx >= 0 };
+  }
+
+  function resolveNopeWindow(choice) {
+    if (state.phase !== 'nope_window' || !state.pendingNope) return;
+    const { actorIdx, type, isCatPair, otherType } = state.pendingNope;
+    state.pendingNope = null;
+    state.phase = 'play';
+    const actor = state.seats[actorIdx];
+    const me = state.seats[0];
+    const { nopeIdx, superIdx } = humanUsableNope();
+
+    if ((choice === 'nope' && nopeIdx >= 0) || (choice === 'super_nope' && superIdx >= 0)) {
+      const useSuper = choice === 'super_nope' && superIdx >= 0;
+      const idx = useSuper ? superIdx : nopeIdx;
+      const used = me.hand.splice(idx, 1)[0];
+      state.discard.push(used);
+      Sound.click();
+      animateCardFlight(0, CARDS[used].icon, true);
+
+      // Can a bot counter-Nope ("Yup!")? Not against Super Nope!
+      if (!useSuper) {
+        for (const b of alive()) {
+          if (b.idx === 0) continue;
+          const bsn = b.hand.indexOf('super_nope');
+          const bni = bsn >= 0 ? bsn : b.hand.indexOf('nope');
+          if (bni >= 0 && Math.random() < 0.30) {
+            const counter = b.hand.splice(bni, 1)[0];
+            state.discard.push(counter);
+            animateCardFlight(b.idx, CARDS[counter].icon, true);
+            pushLog(`🚫→✅ ${b.name} played ${CARDS[counter].name} on your Nope (YUP!) — ${actor.name}'s ${CARDS[type].name} goes through!`);
+            if (isCatPair) {
+              const targets = alive().filter(o => o.idx !== actorIdx && (o.hand.length > 0 || o.stash > 0));
+              if (targets.length) {
+                const tgt = targets.sort((a, b2) => b2.hand.length - a.hand.length)[0];
+                stealFrom(actor, tgt, true);
+                pushLog(`${actor.name} played ${CARDS[type].icon}+${CARDS[otherType].icon} pair and stole from ${tgt.name}!`);
+              }
+              renderActiveGame();
+            } else {
+              executeActionCard(actorIdx, type, false);
+            }
+            if (state.phase === 'play' && state.turn !== 0) state.timer = setTimeout(runBot, 620);
+            return;
+          }
+        }
+      }
+
+      pushLog(`${CARDS[used].icon} You ${useSuper ? 'SUPER NOPED' : 'NOPED'} ${actor.name}'s ${isCatPair ? 'Cat Pair' : CARDS[type].name}!`);
+      state.status = `${CARDS[used].icon} Canceled ${actor.name}'s ${isCatPair ? 'Cat Pair' : CARDS[type].name}!`;
+      renderActiveGame();
+      if (state.phase === 'play' && state.turn !== 0) state.timer = setTimeout(runBot, 620);
+      return;
+    }
+
+    // Allowed! Resolve the bot's action normally
+    if (isCatPair) {
+      const targets = alive().filter(o => o.idx !== actorIdx && (o.hand.length > 0 || o.stash > 0));
+      if (targets.length) {
+        const tgt = targets.sort((a, b) => b.hand.length - a.hand.length)[0];
+        stealFrom(actor, tgt, true);
+        pushLog(`${actor.name} played ${CARDS[type].icon}+${CARDS[otherType].icon} pair and stole from ${tgt.name}!`);
+      }
+      renderActiveGame();
+    } else {
+      executeActionCard(actorIdx, type, false);
+    }
+    if (state.phase === 'play' && state.turn !== 0) state.timer = setTimeout(runBot, 620);
   }
 
   function drawCard(seatIdx, where = 'top') {
@@ -1269,6 +1361,11 @@ export const engine = (() => {
     if (state.phase === 'search') return { html: 'Pick the strongest non-bomb utility or Defuse card from the top 5!' };
     if (state.phase === 'armageddon') return { html: '50/50 bluff duel — pick either Card A or Card B to try to claim <strong>Godcat</strong>!' };
     if (state.phase === 'target') return { html: 'Target the rival with the most cards.' };
+    if (state.phase === 'nope_window') {
+      const p = state.pendingNope;
+      const highThreat = p && ['attack', 'target_attack', 'slap', 'catomic', 'annoy', 'curse', 'discard2', 'betrayal', 'armageddon', 'choose_fate'].includes(p.type);
+      return { html: highThreat ? `High-threat card (<strong>${CARDS[p.type].name}</strong>) — click <strong>Nope</strong> to cancel it!` : `Low-threat card — save your Nope and click <strong>Allow</strong>.` };
+    }
     if (state.phase !== 'play') return { html: 'Click <strong>New Game</strong>.' };
     if (state.turn !== 0) return { html: 'Wait for bots.' };
     const dec = botChooseAction(0);
@@ -1292,6 +1389,15 @@ export const engine = (() => {
       resolveTarget(pool[0] ?? 1);
       return;
     }
+    if (state.phase === 'nope_window') {
+      const p = state.pendingNope;
+      const highThreat = p && ['attack', 'target_attack', 'slap', 'catomic', 'annoy', 'curse', 'discard2', 'betrayal', 'armageddon', 'choose_fate'].includes(p.type);
+      const { nopeIdx, superIdx } = humanUsableNope();
+      if (highThreat && superIdx >= 0) resolveNopeWindow('super_nope');
+      else if (highThreat && nopeIdx >= 0) resolveNopeWindow('nope');
+      else resolveNopeWindow('allow');
+      return;
+    }
     if (state.turn !== 0) return;
     const dec = botChooseAction(0);
     if (dec.type === 'play') playCard(0, dec.idx);
@@ -1309,6 +1415,9 @@ export const engine = (() => {
     else if (act === 'ek-search') resolveSearch(idx);
     else if (act === 'ek-arma') resolveArmageddon(idx);
     else if (act === 'ek-target') resolveTarget(Number(idx));
+    else if (act === 'ek-nope') resolveNopeWindow('nope');
+    else if (act === 'ek-super-nope') resolveNopeWindow('super_nope');
+    else if (act === 'ek-allow') resolveNopeWindow('allow');
     else if (act.startsWith('ek-exp-')) {
       const k = act.replace('ek-exp-', '');
       if (k === 'all') PACK_LIST.forEach(p => { state.exp[p.key] = true; });
@@ -1417,6 +1526,13 @@ export const engine = (() => {
             <div class="flex flex-wrap justify-center gap-3">
               <button data-action="ek-arma" data-idx="0" class="px-5 py-3 rounded-xl bg-gradient-to-br from-amber-500 to-rose-700 border-2 border-amber-200 text-white text-sm font-black shadow-lg">🃏 Pick Card A</button>
               <button data-action="ek-arma" data-idx="1" class="px-5 py-3 rounded-xl bg-gradient-to-br from-purple-600 to-rose-800 border-2 border-amber-200 text-white text-sm font-black shadow-lg">🃏 Pick Card B</button>
+            </div>
+          ` : state.phase === 'nope_window' && state.pendingNope ? `
+            <div class="flex flex-wrap justify-center gap-2 items-center">
+              ${renderEKCard(state.pendingNope.type, { small: true })}
+              ${humanUsableNope().nopeIdx >= 0 ? `<button data-action="ek-nope" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-lg">🚫 Play NOPE!</button>` : ''}
+              ${humanUsableNope().superIdx >= 0 ? `<button data-action="ek-super-nope" class="px-4 py-2.5 rounded-xl bg-red-800 hover:bg-red-700 border border-rose-400 text-white text-xs font-black shadow-lg">🛑 Play SUPER NOPE!</button>` : ''}
+              <button data-action="ek-allow" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-bold">Allow</button>
             </div>
           ` : state.phase === 'target' ? `
             <div class="flex flex-wrap justify-center gap-2">

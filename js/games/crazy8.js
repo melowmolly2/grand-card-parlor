@@ -1,250 +1,231 @@
 import { Sound } from '../core/sound.js';
 import {
-  SUITS, SUIT_SYM, SUIT_ORDER, RANK_LABEL,
-  makeDeck, shuffle, cardKey, cardName, isRed,
-  sortHandBySuit, sortHandByRank, renderCard,
-  sampleVoidConsistentHands, POKER_NAMES, evalPoker5, evalPoker3
+  SUITS, SUIT_SYM, makeDeck, shuffle, cardName,
+  sortHandBySuit, renderCard
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  showHint, clearHint, renderActiveGame, setBrainMetrics
+  clearHint, renderActiveGame, setBrainMetrics
 } from '../core/ui.js';
 
 export const meta = {
-      id: 'crazy8',
-      name: 'Crazy Eights',
-      icon: '🎱',
-      badge: 'Void-Control EV',
-      sub: 'Classic Shedding • Match Suit/Rank • Wild 8s • Opponent-Void Tracking',
-      algo: 'Min-Turns Chain Lookahead + Opponent Void Control',
-      rules: `
-        <p><strong>Rules:</strong> 7 cards each. Match the top discard's suit or rank, or play any 8 as a Wild card to declare a new suit. Draw from the stock if unable to play. First player to empty their hand wins.</p>
-        <p><strong>EV-Maximizing Bot:</strong> Tracks every suit you fail to match (inferred voids), evaluates remaining hand connectivity (chain length), conserves Wild 8s for blocks, and selects the suit on Wild 8s that maximizes its own follow-up chain while forcing you into void suits.</p>
-      `
-    };
+  id: 'crazy8',
+  name: 'Crazy Eights',
+  icon: '8️⃣',
+  badge: 'Multi-Seat Deck EV',
+  sub: '2P–6P shedding game · Wild 8s & dominant-suit EV control',
+  algo: 'Remaining-Deck EV & Dominant-Suit Control Solver (2P / 3P / 4P / 6P)',
+  rules: '2, 3, 4, or 6 players match the top discard by Suit or Rank, or play any 8 (Wild) to declare the next active suit. If unable to play, draw from the stock. First player to empty their hand wins!'
+};
 
 export const engine = (() => {
-    const state = {
-      stock: [], discard: [], pHand: [], bHand: [],
-      activeSuit: 'S', playerVoids: new Set(),
-      phase: 'idle', // idle | p-turn | pick-suit | bot-turn | done
-      message: 'Deal Crazy Eights (7 cards each, 8s are Wild).'
-    };
+  const NAMES = ['You', 'Bot 1', 'Bot 2', 'Bot 3', 'Bot 4', 'Bot 5'];
+  const state = {
+    playerCount: 4,
+    stock: [],
+    discard: [],
+    hands: [],
+    activeSuit: 'S',
+    turn: 0,
+    pending8: null,
+    phase: 'idle', // idle | play | pickSuit | done
+    status: 'Choose 2P / 3P / 4P / 6P and click New Deal.',
+    timer: null
+  };
 
-    function isLegal(c) {
-      const top = state.discard[state.discard.length - 1];
-      return c.r === 8 || c.s === state.activeSuit || (top && c.r === top.r);
-    }
+  function canPlay(c) {
+    const top = state.discard[state.discard.length - 1];
+    if (!top) return true;
+    return c.r === 8 || c.s === state.activeSuit || c.r === top.r;
+  }
 
-    function deal() {
-      clearHint(); Sound.card();
-      const d = makeDeck(1);
-      state.pHand = sortHandBySuit(d.splice(0, 7));
-      state.bHand = sortHandBySuit(d.splice(0, 7));
-      let top = d.pop();
-      while (top.r === 8) { d.unshift(top); top = d.pop(); }
+  function drawOne() {
+    if (!state.stock.length && state.discard.length > 1) {
+      const top = state.discard.pop();
+      state.stock = shuffle(state.discard);
       state.discard = [top];
-      state.stock = d;
-      state.activeSuit = top.s;
-      state.playerVoids = new Set();
-      state.phase = 'p-turn';
-      state.message = `Top card is ${cardName(top)}. Your turn!`;
-      updateBrain(); renderActiveGame();
     }
+    return state.stock.pop();
+  }
 
-    function bestWildSuit(hand, oppVoids) {
-      let bestS = 'S', bestSc = -1;
-      for (const s of SUITS) {
-        const cnt = hand.filter(c => c.r !== 8 && c.s === s).length;
-        const sc = cnt * 2.5 + (oppVoids.has(s) ? 3.2 : 0);
-        if (sc > bestSc) { bestSc = sc; bestS = s; }
-      }
-      return bestS;
-    }
+  function bestSuitFor(seat) {
+    const cnt = { S: 0, H: 0, D: 0, C: 0 };
+    for (const c of state.hands[seat]) if (c.r !== 8) cnt[c.s]++;
+    return SUITS.slice().sort((a, b) => cnt[b] - cnt[a])[0];
+  }
 
-    function chooseOptimalC8(hand, oppVoids) {
-      const legals = hand.map((c, i) => isLegal(c) ? i : -1).filter(i => i >= 0);
-      if (!legals.length) return null;
-      let bestI = legals[0], bestSc = -999;
-      for (const i of legals) {
-        const c = hand[i];
-        const rem = hand.filter((_, k) => k !== i);
-        if (rem.length === 0) return { idx: i, suit: c.s };
-        // Prefer saving Wild 8s unless needed; prefer playing into suits we hold many of or opponent is void in
-        let sc = 0;
-        if (c.r === 8) sc -= 8;
-        else {
-          const sameSuitRem = rem.filter(x => x.s === c.s && x.r !== 8).length;
-          const sameRankRem = rem.filter(x => x.r === c.r).length;
-          sc += sameSuitRem * 1.4 + sameRankRem * 1.2 + (oppVoids.has(c.s) ? 2.8 : 0) + (c.r * 0.05);
-        }
-        if (sc > bestSc) { bestSc = sc; bestI = i; }
-      }
-      const chosen = hand[bestI];
-      const rem = hand.filter((_, k) => k !== bestI);
-      return { idx: bestI, suit: chosen.r === 8 ? bestWildSuit(rem, oppVoids) : chosen.s };
-    }
+  function bestBotMove(seat) {
+    const hand = state.hands[seat];
+    const legal = [];
+    hand.forEach((c, i) => { if (canPlay(c)) legal.push({ i, c }); });
+    if (!legal.length) return { action: 'draw' };
+    const dom = bestSuitFor(seat);
+    const scored = legal.map(({ i, c }) => {
+      let sc = c.r === 8 ? 5 : 20 + c.r * 0.5;
+      if (c.s === dom) sc += 8;
+      return { i, c, sc };
+    }).sort((a, b) => b.sc - a.sc);
+    return { action: 'play', idx: scored[0].i, card: scored[0].c, suit: dom };
+  }
 
-    function drawFromStock(who) {
-      if (state.stock.length === 0) {
-        if (state.discard.length <= 1) return false;
-        const top = state.discard.pop();
-        state.stock = shuffle(state.discard);
-        state.discard = [top];
-      }
-      const c = state.stock.pop();
-      if (who === 'player') { state.pHand = sortHandBySuit(state.pHand.concat([c])); state.playerVoids.add(state.activeSuit); }
-      else state.bHand = sortHandBySuit(state.bHand.concat([c]));
-      Sound.card();
-      return true;
-    }
+  function newDeal() {
+    clearTimeout(state.timer);
+    clearHint();
+    state.stock = makeDeck(1);
+    const per = state.playerCount <= 2 ? 7 : 5;
+    state.hands = Array.from({ length: state.playerCount }, () => sortHandBySuit(state.stock.splice(0, per)));
+    let first = state.stock.pop();
+    while (first.r === 8) { state.stock.unshift(first); first = state.stock.pop(); }
+    state.discard = [first];
+    state.activeSuit = first.s;
+    state.turn = 0;
+    state.pending8 = null;
+    state.phase = 'play';
+    state.status = `${state.playerCount}P Crazy Eights! Top: ${cardName(first)}. Your turn.`;
+    Sound.card();
+    pushLog(`Crazy Eights (${state.playerCount}P) dealt.`);
+    renderActiveGame();
+  }
 
-    function playerPlay(idx) {
-      if (state.phase !== 'p-turn') return;
-      const c = state.pHand[idx];
-      if (!isLegal(c)) return;
-      clearHint(); Sound.card();
-      state.pHand.splice(idx, 1);
-      state.discard.push(c);
-      if (state.pHand.length === 0) {
-        state.phase = 'done'; state.message = 'You emptied your hand and WON!';
-        recordResult('crazy8', 'win'); updateBrain(); renderActiveGame(); return;
-      }
-      if (c.r === 8) {
-        state.phase = 'pick-suit';
-        state.message = 'Wild 8 played! Choose the active suit.';
-        renderActiveGame(); return;
-      }
-      state.activeSuit = c.s;
-      state.phase = 'bot-turn';
-      state.message = 'Bot thinking...';
+  function finishPlay(seat, card, suit) {
+    state.discard.push(card);
+    state.activeSuit = card.r === 8 ? suit : card.s;
+    clearHint();
+    Sound.card();
+    pushLog(`${NAMES[seat]} played ${cardName(card)}${card.r === 8 ? ` → ${SUIT_SYM[state.activeSuit]}` : ''}.`);
+    if (state.hands[seat].length === 0) {
+      state.phase = 'done';
+      recordResult('crazy8', seat === 0 ? 'win' : 'loss');
+      state.status = seat === 0 ? 'You emptied your hand and won Crazy Eights!' : `${NAMES[seat]} won Crazy Eights!`;
       renderActiveGame();
-      setTimeout(botTurn, 420);
+      return;
     }
+    state.turn = (seat + 1) % state.playerCount;
+    state.phase = 'play';
+    state.status = state.turn === 0 ? `Your turn! Active suit: ${SUIT_SYM[state.activeSuit]}.` : `${NAMES[state.turn]} thinking...`;
+    renderActiveGame();
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 400);
+  }
 
-    function botTurn() {
-      if (state.phase !== 'bot-turn') return;
-      let move = chooseOptimalC8(state.bHand, state.playerVoids);
-      let drew = 0;
-      while (!move && drew < 3 && drawFromStock('bot')) {
-        drew++;
-        move = chooseOptimalC8(state.bHand, state.playerVoids);
-      }
-      if (!move) {
-        state.phase = 'p-turn';
-        state.message = `Bot drew ${drew} and passed. Your turn!`;
-        updateBrain(); renderActiveGame(); return;
-      }
-      const [c] = state.bHand.splice(move.idx, 1);
-      state.discard.push(c);
-      state.activeSuit = move.suit;
-      Sound.card();
-      pushLog(`Crazy 8s Bot: Played ${cardName(c)}${c.r===8 ? ' → ' + SUIT_SYM[move.suit] : ''}${drew ? ' (after ' + drew + ' draw)' : ''}`);
-      if (state.bHand.length === 0) {
-        state.phase = 'done'; state.message = 'Bot emptied its hand and won!';
-        recordResult('crazy8', 'loss'); updateBrain(); renderActiveGame(); return;
-      }
-      state.phase = 'p-turn';
-      state.message = `Bot played ${cardName(c)}${c.r===8 ? ' and chose ' + SUIT_SYM[move.suit] : ''}. Your turn!`;
-      updateBrain(); renderActiveGame();
+  function playIdx(seat, idx) {
+    const c = state.hands[seat][idx];
+    if (!canPlay(c)) { if (seat === 0) showToast('Must match active suit, top rank, or play an 8.'); return; }
+    state.hands[seat].splice(idx, 1);
+    if (c.r === 8 && seat === 0) {
+      state.pending8 = c;
+      state.phase = 'pickSuit';
+      state.status = 'Wild 8! Pick the next active suit.';
+      renderActiveGame();
+      return;
     }
+    finishPlay(seat, c, bestSuitFor(seat));
+  }
 
-    function updateBrain() {
-      const voidsStr = [...state.playerVoids].map(s => SUIT_SYM[s]).join(' ') || 'None inferred';
-      setBrainMetrics(`
-        <div class="grid grid-cols-2 gap-2 text-center">
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
-            <div class="text-sm font-bold text-amber-300">${SUIT_SYM[state.activeSuit]}</div>
-            <div class="text-[10px] text-slate-400">Active Suit</div>
+  function doDraw(seat) {
+    const c = drawOne();
+    if (c) { state.hands[seat].push(c); state.hands[seat] = sortHandBySuit(state.hands[seat]); }
+    clearHint();
+    Sound.card();
+    pushLog(`${NAMES[seat]} drew a card.`);
+    state.turn = (seat + 1) % state.playerCount;
+    state.status = state.turn === 0 ? `Your turn! Active suit: ${SUIT_SYM[state.activeSuit]}.` : `${NAMES[state.turn]} thinking...`;
+    renderActiveGame();
+    if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 380);
+  }
+
+  function runBotTurn() {
+    if (state.phase !== 'play' || state.turn === 0) return;
+    const dec = bestBotMove(state.turn);
+    if (dec.action === 'play') playIdx(state.turn, dec.idx);
+    else doDraw(state.turn);
+  }
+
+  function updateBrain() {
+    if (state.phase === 'idle') {
+      setBrainMetrics(`<div class="text-slate-400">Table Size: <strong class="text-amber-300">${state.playerCount} Players</strong>. Deal to inspect Suit-Control EV.</div>`);
+      return;
+    }
+    setBrainMetrics(`
+      <div class="flex justify-between"><span class="text-slate-400">Active Suit</span><span class="font-bold text-amber-300">${SUIT_SYM[state.activeSuit]}</span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Your Dominant Suit</span><span class="font-bold text-emerald-300">${SUIT_SYM[bestSuitFor(0)]}</span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Stock Left</span><span class="font-bold">${state.stock.length}</span></div>
+    `);
+  }
+
+  function getHint() {
+    if (state.phase === 'idle' || state.phase === 'done') return { html: 'Click <strong>New Deal</strong> to start.' };
+    if (state.phase === 'pickSuit') return { html: `Optimal Suit: <strong>${SUIT_SYM[bestSuitFor(0)]}</strong>.` };
+    if (state.turn !== 0) return { html: 'Waiting for bots...' };
+    const dec = bestBotMove(0);
+    return dec.action === 'draw' ? { html: 'No legal play — click <strong>Draw</strong>.' } : { html: `Optimal Play: <strong>${cardName(dec.card)}</strong>.`, cardIdx: dec.idx };
+  }
+
+  function botPlayTurn() {
+    if (state.phase === 'idle' || state.phase === 'done') { newDeal(); return; }
+    if (state.phase === 'pickSuit') { const c = state.pending8; state.pending8 = null; finishPlay(0, c, bestSuitFor(0)); return; }
+    if (state.turn !== 0) return;
+    const dec = bestBotMove(0);
+    if (dec.action === 'play') { const c = state.hands[0].splice(dec.idx, 1)[0]; finishPlay(0, c, bestSuitFor(0)); }
+    else doDraw(0);
+  }
+
+  function onAction(act, idx) {
+    if (act === 'c8-new') newDeal();
+    else if (act === 'c8-seats') { state.playerCount = idx; newDeal(); }
+    else if (act === 'c8-play' && state.phase === 'play' && state.turn === 0) playIdx(0, idx);
+    else if (act === 'c8-draw' && state.phase === 'play' && state.turn === 0) doDraw(0);
+    else if (act.startsWith('c8-suit-') && state.phase === 'pickSuit') {
+      const c = state.pending8; state.pending8 = null; finishPlay(0, c, act.slice(-1));
+    }
+  }
+
+  function render() {
+    const top = state.discard[state.discard.length - 1];
+    const seatPills = [2, 3, 4, 6].map(n => `<button data-action="c8-seats" data-idx="${n}" class="px-2 py-1 rounded text-[11px] font-bold ${state.playerCount === n ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${n}P</button>`).join('');
+    const botSeats = Array.from({ length: state.playerCount - 1 }, (_, k) => k + 1);
+
+    return `
+      <div class="flex flex-col gap-4 h-full justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-sm font-medium text-emerald-100">${state.status}</div>
+          <div class="flex items-center gap-1.5">
+            ${seatPills}
+            <button data-action="c8-new" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">New Deal</button>
           </div>
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
-            <div class="text-sm font-bold text-emerald-300">${state.bHand.length}</div>
-            <div class="text-[10px] text-slate-400">Bot Cards Left</div>
-          </div>
         </div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-[11px] flex justify-between">
-          <span class="text-slate-400">Your Inferred Voids:</span>
-          <span class="font-mono-code text-rose-300 font-bold">${voidsStr}</span>
+
+        <div class="grid grid-cols-${Math.min(5, botSeats.length)} gap-2 text-center text-xs">
+          ${botSeats.map(s => `<div class="bg-slate-950/55 border ${state.turn === s && state.phase === 'play' ? 'border-amber-400' : 'border-emerald-500/20'} rounded-xl py-2 px-2"><div class="font-bold text-slate-200">${NAMES[s]}</div><div class="text-slate-400">${(state.hands[s] || []).length} cards</div></div>`).join('')}
         </div>
-      `);
-    }
 
-    function getHint() {
-      if (state.phase !== 'p-turn') { showHint('Click <strong>Deal Crazy Eights</strong> to start.'); return; }
-      const move = chooseOptimalC8(state.pHand, new Set());
-      if (!move) showHint('<strong>Optimal Action: Draw from Stock</strong> (no legal match).');
-      else showHint(`<strong>Optimal Play: ${cardName(state.pHand[move.idx])}</strong>${state.pHand[move.idx].r === 8 ? ' → declare ' + SUIT_SYM[move.suit] : ''}.`, move.idx);
-    }
-
-    function botPlayTurn() {
-      if (state.phase === 'idle' || state.phase === 'done') { deal(); return; }
-      if (state.phase === 'pick-suit') {
-        state.activeSuit = bestWildSuit(state.pHand, new Set());
-        state.phase = 'bot-turn'; renderActiveGame(); setTimeout(botTurn, 380); return;
-      }
-      if (state.phase !== 'p-turn') return;
-      const move = chooseOptimalC8(state.pHand, new Set());
-      if (!move) { drawFromStock('player'); renderActiveGame(); }
-      else {
-        const c = state.pHand[move.idx];
-        playerPlay(move.idx);
-        if (c.r === 8 && state.phase === 'pick-suit') {
-          state.activeSuit = move.suit; state.phase = 'bot-turn'; renderActiveGame(); setTimeout(botTurn, 380);
-        }
-      }
-    }
-
-    function render() {
-      const top = state.discard[state.discard.length - 1];
-      const botHtml = state.bHand.map(c => renderCard(c, { faceDown: true, small: true })).join('');
-      const myHtml = state.pHand.map((c, i) => {
-        const ok = state.phase === 'p-turn' && isLegal(c);
-        return renderCard(c, { playable: ok, dim: state.phase === 'p-turn' && !ok, hint: getHintCardIdx() === i, action: ok ? 'c8-play' : '', idx: i });
-      }).join('');
-
-      return `
-        <div class="flex items-center justify-between text-xs text-emerald-100 border-b border-emerald-500/20 pb-3">
-          <div>Bot: <span class="text-white font-bold">${state.bHand.length} cards</span></div>
-          <div class="text-emerald-200 font-medium text-center">${state.message}</div>
-          <div>Stock: <span class="text-amber-300 font-bold">${state.stock.length}</span></div>
-        </div>
-        <div class="flex flex-col items-center gap-2 my-3">
-          <div class="flex items-center card-overlap-tight justify-center">${botHtml || '<span class="text-xs text-emerald-200/40 italic">Waiting...</span>'}</div>
-        </div>
-        <div class="flex items-center justify-center gap-6 my-4">
-          <div data-action="${state.phase === 'p-turn' ? 'c8-draw' : ''}" class="flex flex-col items-center gap-1 ${state.phase === 'p-turn' ? 'cursor-pointer hover:scale-105 transition' : ''}">
-            <div class="text-[10px] uppercase text-emerald-200/80 font-semibold">Draw Stock</div>
-            ${renderCard({ r: 2, s: 'S' }, { faceDown: true })}
+        <div class="flex flex-wrap items-center justify-center gap-6 py-4 bg-slate-950/35 rounded-2xl border border-emerald-500/20">
+          <div class="flex flex-col items-center gap-1">
+            <span class="text-[10px] text-slate-400 uppercase font-semibold">Stock (${state.stock.length})</span>
+            <div data-action="${state.phase === 'play' && state.turn === 0 ? 'c8-draw' : ''}" class="playing-card card-sm card-back ${state.phase === 'play' && state.turn === 0 ? 'card-playable' : ''}"></div>
           </div>
           <div class="flex flex-col items-center gap-1">
-            <div class="text-[10px] uppercase text-amber-300 font-bold">Active: ${SUIT_SYM[state.activeSuit]}</div>
-            ${top ? renderCard(top) : '<div class="w-[68px] h-[98px] rounded-[9px] border-2 border-dashed border-emerald-400/25"></div>'}
+            <span class="text-[10px] text-amber-300 uppercase font-semibold">Suit: ${SUIT_SYM[state.activeSuit]}</span>
+            ${top ? renderCard(top, { small: true }) : '<div class="text-xs text-slate-500">—</div>'}
+          </div>
+          ${state.phase === 'pickSuit' ? `
+            <div class="flex gap-1.5">
+              ${SUITS.map(su => `<button data-action="c8-suit-${su}" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/40 text-lg ${su === 'H' || su === 'D' ? 'text-rose-400' : 'text-white'}">${SUIT_SYM[su]}</button>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-2 font-semibold">Your Hand (${(state.hands[0] || []).length})</div>
+          <div class="flex flex-wrap justify-center gap-1.5">
+            ${(state.hands[0] || []).map((c, i) => {
+              const ok = state.phase === 'play' && state.turn === 0 && canPlay(c);
+              return renderCard(c, { playable: ok, dim: state.phase === 'play' && state.turn === 0 && !ok, hint: getHintCardIdx() === i, action: ok ? 'c8-play' : '', idx: i });
+            }).join('')}
           </div>
         </div>
-        <div class="flex flex-col items-center gap-2 my-2">
-          <div class="flex items-center card-overlap justify-center flex-wrap gap-y-2 pt-3">${myHtml || '<span class="text-xs text-emerald-200/40 italic">Click Deal below</span>'}</div>
-        </div>
-        <div class="pt-3 border-t border-emerald-500/20 flex flex-wrap justify-center gap-2">
-          ${state.phase === 'idle' || state.phase === 'done'
-            ? `<button data-action="c8-deal" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Crazy Eights</button>`
-            : state.phase === 'pick-suit'
-              ? SUITS.map(s => `<button data-action="c8-suit" data-val="${s}" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-base shadow transition">${SUIT_SYM[s]}</button>`).join('')
-              : `<button data-action="c8-draw" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition">Draw Card</button>`
-          }
-        </div>
-      `;
-    }
+      </div>
+    `;
+  }
 
-    function onAction(action, val, idx) {
-      if (action === 'c8-deal') deal();
-      else if (action === 'c8-play') playerPlay(Number(idx));
-      else if (action === 'c8-draw') { if (state.phase === 'p-turn') { drawFromStock('player'); renderActiveGame(); } }
-      else if (action === 'c8-suit') {
-        state.activeSuit = val; state.phase = 'bot-turn'; Sound.click();
-        state.message = `You declared ${SUIT_SYM[val]}. Bot thinking...`;
-        renderActiveGame(); setTimeout(botTurn, 400);
-      }
-    }
-
-    return { render, onAction, updateBrain, getHint, botPlayTurn };
+  return { render, onAction, updateBrain, getHint, botPlayTurn };
 })();

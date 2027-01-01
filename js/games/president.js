@@ -4,7 +4,7 @@ import {
 } from '../core/cards.js';
 import {
   recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -95,6 +95,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`President (${state.playerCount}P) dealt (${perPlayer} cards each).`);
     renderActiveGame();
+    animateDeal(state.playerCount, 2);
   }
 
   function executePlay(seat, cards) {
@@ -104,6 +105,7 @@ export const engine = (() => {
     state.selected.clear();
     clearHint();
     Sound.card();
+    animateCardFlight(seat, cardName(cards[0]), cards[0].s === 'H' || cards[0].s === 'D');
 
     if (cards.length === 4) {
       state.revolution = !state.revolution;

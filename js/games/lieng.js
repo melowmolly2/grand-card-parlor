@@ -1,7 +1,8 @@
 import { Sound } from '../core/sound.js';
 import { makeDeck, renderCard } from '../core/cards.js';
 import {
-  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics,
+  renderOvalTable, animateDeal, animateChipBet, animatePotSweep
 } from '../core/ui.js';
 
 export const meta = {
@@ -103,12 +104,15 @@ export const engine = (() => {
       : `${state.playerCount}P Liêng: Checked to you. Check, Raise $60, or All-In?`;
     pushLog(`Liêng (${state.playerCount}P) dealt. Pot $${state.pot}, to call $${state.toCall}.`);
     renderActiveGame();
+    animateDeal(state.playerCount, 2);
+    if (state.toCall > 0) animateChipBet(1, state.toCall);
   }
 
   function showdown(extraBet = 0) {
     if (extraBet > 0) {
       state.bankroll -= extraBet;
       state.pot += extraBet;
+      animateChipBet(0, extraBet);
       const raiseAmt = extraBet - state.toCall;
       if (raiseAmt > 0) {
         for (const b of state.bots) {
@@ -143,9 +147,12 @@ export const engine = (() => {
     if (winners.includes('You')) {
       const share = Math.floor(state.pot / winners.length);
       state.bankroll += share;
+      animatePotSweep(0, share);
       recordResult('lieng', winners.length === 1 ? 'win' : 'tie');
       state.status = winners.length === 1 ? `You win $${state.pot} with ${pe.name}!` : `Split pot ($${share}) with ${winners.join(', ')}!`;
     } else {
+      const wIdx = state.bots.findIndex(b => b.name === winners[0]) + 1;
+      animatePotSweep(wIdx || 1, state.pot);
       recordResult('lieng', 'loss');
       state.status = `${winners.join(' & ')} won $${state.pot} (Your hand: ${pe.name}).`;
     }

@@ -3,7 +3,8 @@ import {
   makeDeck, cardName, renderCard, evalPoker5
 } from '../core/cards.js';
 import {
-  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics,
+  renderOvalTable, animateDeal, animateChipBet, animatePotSweep
 } from '../core/ui.js';
 
 export const meta = {
@@ -155,6 +156,7 @@ export const engine = (() => {
     state.pot += paid;
     if (seat.stack === 0) seat.allIn = true;
     if (seat.bet > state.currentBet) state.currentBet = seat.bet;
+    if (paid > 0) animateChipBet(seat.idx, paid);
     return paid;
   }
 
@@ -206,6 +208,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`Hold'em (${n}P) dealt. Blinds $10/$20.`);
     renderActiveGame();
+    animateDeal(n, 2);
     if (state.turn !== 0) state.timer = setTimeout(runBotTurn, 380);
   }
 
@@ -214,6 +217,7 @@ export const engine = (() => {
     if (alive.length === 1) {
       const w = alive[0];
       w.stack += state.pot;
+      animatePotSweep(w.idx, state.pot);
       state.street = 'showdown';
       state.message = `${w.name} wins $${state.pot} (everyone else folded)!`;
       recordResult('holdem', w.idx === 0 ? 'win' : 'loss');
@@ -283,6 +287,7 @@ export const engine = (() => {
     if (myWin > state.seats[0].totalBet) recordResult('holdem', 'win');
     else if (myWin > 0 && myWin === state.seats[0].totalBet) recordResult('holdem', 'tie');
     else recordResult('holdem', 'loss');
+    for (const [winIdx, winAmt] of wonBy.entries()) animatePotSweep(winIdx, winAmt);
     pushLog(`Hold'em Showdown: ${winnerSummary}`);
     renderActiveGame();
   }
@@ -414,6 +419,7 @@ export const engine = (() => {
 
         ${renderOvalTable({
           seats: bots.map(b => ({
+            seatIdx: b.idx,
             name: b.name,
             badge: state.button === b.idx ? '<span class="px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black">D</span>' : '',
             sub: `<span class="text-emerald-300">$${b.stack}</span>${b.lastAction ? ` · <span class="text-amber-300">${b.lastAction}</span>` : ''}`,

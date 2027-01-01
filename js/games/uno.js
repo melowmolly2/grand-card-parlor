@@ -2,7 +2,7 @@ import { Sound } from '../core/sound.js';
 import { shuffle } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -127,6 +127,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`UNO dealt. Starting card: ${COLOR_NAMES[first.col]} ${first.val}.`);
     renderActiveGame();
+    animateDeal(state.playerCount, 2);
   }
 
   function finishPlay(seat, card, chosenColor) {
@@ -134,6 +135,7 @@ export const engine = (() => {
     state.activeColor = card.col === 'W' ? chosenColor : card.col;
     clearHint();
     Sound.card();
+    animateCardFlight(seat, card.val, card.col === 'R');
     pushLog(`${SEATS[seat]} played ${card.col === 'W' ? `${card.val} → ${COLOR_NAMES[state.activeColor]}` : `${COLOR_NAMES[card.col]} ${card.val}`}.`);
 
     if (state.hands[seat].length === 0) {
@@ -183,6 +185,7 @@ export const engine = (() => {
     if (c) state.hands[seat].push(c);
     clearHint();
     Sound.card();
+    animateCardFlight(seat, '', false, true);
     pushLog(`${SEATS[seat]} drew 1 card.`);
     state.turn = (seat + state.dir + state.playerCount) % state.playerCount;
     state.status = state.turn === 0 ? `Your turn! Active color: ${COLOR_NAMES[state.activeColor]}.` : `${SEATS[state.turn]} thinking...`;

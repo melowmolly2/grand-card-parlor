@@ -5,7 +5,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -133,6 +133,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`Oh Hell (${n}P) round (${state.roundCards} cards, Trump ${SUIT_SYM[state.trump]}).`);
     renderActiveGame();
+    animateDeal(n, 2);
     if (state.turn !== 0) state.timer = setTimeout(runBotStep, 420);
   }
 
@@ -171,6 +172,7 @@ export const engine = (() => {
     state.trick.push({ seat, card });
     clearHint();
     Sound.card();
+    animateCardFlight(seat, cardName(card), card.s === 'H' || card.s === 'D');
 
     if (state.trick.length === n) {
       const w = trickWinner(state.trick, state.trump);

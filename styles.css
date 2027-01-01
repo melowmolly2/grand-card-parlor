@@ -286,3 +286,83 @@ body {
     padding: 18px 16px;
   }
 }
+
+/* Real-Time Card Flight & Casino Chip FX Layer */
+#fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 55;
+  overflow: hidden;
+}
+.fx-card {
+  position: fixed;
+  width: 44px;
+  height: 62px;
+  border-radius: 6px;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+.fx-card-back {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #172554 100%);
+  border: 2px solid #f8fafc;
+}
+.fx-card-back::after {
+  content: '✦';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.fx-card-face {
+  background: linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%);
+  border: 1.5px solid rgba(15, 23, 42, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+}
+.fx-chip {
+  position: fixed;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  border: 3px dashed rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.fx-chip-red { background: radial-gradient(circle at 35% 35%, #ef4444, #991b1b); }
+.fx-chip-green { background: radial-gradient(circle at 35% 35%, #22c55e, #15803d); }
+.fx-chip-black { background: radial-gradient(circle at 35% 35%, #334155, #0f172a); }
+.fx-chip-gold { background: radial-gradient(circle at 35% 35%, #facc15, #b45309); color: #0f172a; }
+.fx-float-label {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  color: #fde047;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  will-change: transform, opacity;
+}

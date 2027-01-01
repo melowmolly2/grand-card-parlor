@@ -4,7 +4,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -148,6 +148,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`Durak (${state.playerCount}P) started. Trump ${SUIT_SYM[state.trumpSuit]}.`);
     renderActiveGame();
+    animateDeal(state.playerCount, 2);
     if (state.attacker !== 0) state.timer = setTimeout(runBotStep, 500);
   }
 
@@ -159,6 +160,7 @@ export const engine = (() => {
     state.phase = 'defend';
     clearHint();
     Sound.card();
+    animateCardFlight(seat, cardName(card), card.s === 'H' || card.s === 'D');
     pushLog(`${SEATS[seat]} attacked ${SEATS[state.defender]} with ${cardName(card)}.`);
     if (checkWinner()) return;
     state.status = state.defender === 0 ? `Defend against ${cardName(card)} or Take Pile.` : `${SEATS[state.defender]} defending...`;
@@ -174,6 +176,7 @@ export const engine = (() => {
     state.phase = 'attack';
     clearHint();
     Sound.card();
+    animateCardFlight(seat, cardName(open.def), open.def.s === 'H' || open.def.s === 'D');
     pushLog(`${SEATS[seat]} defended with ${cardName(open.def)}.`);
     if (checkWinner()) return;
     if (state.attacker === 0) {

@@ -4,7 +4,7 @@ import {
 } from '../core/cards.js';
 import {
   recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -156,6 +156,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`Sâm Lốc (${n}P) dealt (10 cards each).`);
     renderActiveGame();
+    animateDeal(n, 2);
   }
 
   function startPlay(baoSeat = null) {
@@ -176,6 +177,7 @@ export const engine = (() => {
     state.selected.clear();
     clearHint();
     Sound.card();
+    animateCardFlight(seat, cardName(cards[0]), cards[0].s === 'H' || cards[0].s === 'D');
 
     // If someone blocked a Báo Sâm declarer, declarer loses immediately!
     if (state.baoSamSeat !== null && seat !== state.baoSamSeat) {

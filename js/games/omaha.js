@@ -1,7 +1,8 @@
 import { Sound } from '../core/sound.js';
 import { makeDeck, renderCard, evalPoker5 } from '../core/cards.js';
 import {
-  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  recordResult, pushLog, clearHint, renderActiveGame, setBrainMetrics,
+  renderOvalTable, animateDeal, animateChipBet, animatePotSweep
 } from '../core/ui.js';
 
 export const meta = {
@@ -75,16 +76,19 @@ export const engine = (() => {
     const fair = 1 / (active.length + 1);
     const halfPot = Math.max(20, Math.round(state.pot * 0.5 / 10) * 10);
     for (const b of active) {
+      const seatIdx = state.bots.indexOf(b) + 1;
       const eq = estimateEquity(b.cards, state.board, active.length, 45);
       if (state.toCall === 0 && (eq >= fair * 1.35 || (eq < fair * 0.7 && Math.random() < 0.14))) {
         const bet = eq >= fair * 1.7 ? Math.min(state.pot, halfPot * 2) : halfPot;
         state.pot += bet;
         state.toCall = bet;
         b.action = `Bet $${bet}`;
+        animateChipBet(seatIdx, bet);
       } else if (state.toCall > 0) {
         if (eq >= state.toCall / (state.pot + state.toCall) - 0.05) {
           state.pot += state.toCall;
           b.action = `Called $${state.toCall}`;
+          animateChipBet(seatIdx, state.toCall);
         } else {
           b.folded = true;
           b.action = 'Folded';
@@ -113,6 +117,7 @@ export const engine = (() => {
     Sound.card();
     botsOpenStreet();
     renderActiveGame();
+    animateDeal(state.playerCount, 2);
   }
 
   function advanceStreet() {
@@ -145,9 +150,12 @@ export const engine = (() => {
     if (winners.includes('You')) {
       const share = Math.floor(state.pot / winners.length);
       state.bankroll += share;
+      animatePotSweep(0, share);
       recordResult('omaha', winners.length === 1 ? 'win' : 'tie');
       state.status = winners.length === 1 ? `You win $${state.pot} with ${pe.name}!` : `Split pot ($${share}) with ${winners.join(', ')}!`;
     } else {
+      const wIdx = state.bots.findIndex(b => b.name === winners[0]) + 1;
+      animatePotSweep(wIdx || 1, state.pot);
       recordResult('omaha', 'loss');
       state.status = `${winners.join(' & ')} won $${state.pot} (Your hand: ${pe.name}).`;
     }
@@ -166,9 +174,11 @@ export const engine = (() => {
       return;
     }
     if (kind === 'call') {
-      state.bankroll -= state.toCall;
-      state.pot += state.toCall;
+      const paid = state.toCall;
+      state.bankroll -= paid;
+      state.pot += paid;
       state.toCall = 0;
+      if (paid > 0) animateChipBet(0, paid);
       Sound.chip();
       advanceStreet();
       return;
@@ -177,6 +187,7 @@ export const engine = (() => {
     const totalPay = state.toCall + raiseSize;
     state.bankroll -= totalPay;
     state.pot += totalPay;
+    animateChipBet(0, totalPay);
     Sound.chip();
     const active = state.bots.filter(b => !b.folded);
     for (const b of active) {

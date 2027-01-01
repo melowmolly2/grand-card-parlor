@@ -5,7 +5,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -85,6 +85,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`Crazy Eights (${state.playerCount}P) dealt.`);
     renderActiveGame();
+    animateDeal(state.playerCount, 2);
   }
 
   function finishPlay(seat, card, suit) {
@@ -92,6 +93,7 @@ export const engine = (() => {
     state.activeSuit = card.r === 8 ? suit : card.s;
     clearHint();
     Sound.card();
+    animateCardFlight(seat, cardName(card), card.s === 'H' || card.s === 'D');
     pushLog(`${NAMES[seat]} played ${cardName(card)}${card.r === 8 ? ` → ${SUIT_SYM[state.activeSuit]}` : ''}.`);
     if (state.hands[seat].length === 0) {
       state.phase = 'done';
@@ -126,6 +128,7 @@ export const engine = (() => {
     if (c) { state.hands[seat].push(c); state.hands[seat] = sortHandBySuit(state.hands[seat]); }
     clearHint();
     Sound.card();
+    animateCardFlight(seat, '', false, true);
     pushLog(`${NAMES[seat]} drew a card.`);
     state.turn = (seat + 1) % state.playerCount;
     state.status = state.turn === 0 ? `Your turn! Active suit: ${SUIT_SYM[state.activeSuit]}.` : `${NAMES[state.turn]} thinking...`;

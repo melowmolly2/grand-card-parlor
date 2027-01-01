@@ -6,7 +6,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  showHint, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  showHint, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -220,6 +220,7 @@ export const engine = (() => {
     Sound.card();
     pushLog(`Phỏm (${n}P) dealt: 10 cards to You, 9 each to bots (4 rounds).`);
     renderActiveGame();
+    animateDeal(n, 2);
   }
 
   function checkInstantU(seat) {
@@ -320,6 +321,7 @@ export const engine = (() => {
     state.hands[seat] = sortHandByRank(state.hands[seat]);
     state.phase = 'discard';
     Sound.card();
+    animateCardFlight(seat, '', false, true);
     if (seat === 0) {
       state.status = `Drew ${cardName(c)}. Select 1 card to discard.`;
       pushLog(`You drew from stock (stock left: ${state.stock.length}).`);
@@ -354,6 +356,7 @@ export const engine = (() => {
     state.lastDiscard = { seat, card: c };
     clearHint();
     Sound.card();
+    animateCardFlight(seat, cardName(c), c.s === 'H' || c.s === 'D');
     pushLog(`${SEATS[seat]} discarded ${cardName(c)}.`);
     advanceAfterDiscard(seat);
   }

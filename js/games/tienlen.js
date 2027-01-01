@@ -7,7 +7,7 @@ import {
 } from '../core/cards.js';
 import {
   getHintCardIdx, recordResult, pushLog, showToast,
-  showHint, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable
+  showHint, clearHint, renderActiveGame, setBrainMetrics, renderOvalTable, animateDeal, animateCardFlight
 } from '../core/ui.js';
 
 export const meta = {
@@ -177,6 +177,7 @@ export const engine = (() => {
         ? `${n}P Tiến Lên: ${NAMES[state.turnSeat]} holds 3♠ and leads!`
         : `${n}P Tiến Lên: ${NAMES[state.turnSeat]} holds lowest card (${cardName(state.hands[starter][0])}) and leads!`;
       updateBrain(); renderActiveGame();
+      animateDeal(n, 2);
       if (state.turnSeat !== 0) state.timer = setTimeout(botStep, 450);
     }
 
@@ -245,6 +246,7 @@ export const engine = (() => {
       state.tableOwner = seat;
       state.firstTurnOfGame = false;
       Sound.card();
+      animateCardFlight(seat, cardName(played[0]), played[0].s === 'H' || played[0].s === 'D');
       pushLog(`Tiến Lên: ${NAMES[seat]} played ${played.map(cardName).join(' ')} (${combo.type})`);
 
       if (state.hands[seat].length === 0) {

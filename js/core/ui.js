@@ -140,6 +140,166 @@ export function renderBrainLog() {
   el.innerHTML = brainLogs.map(l => `<div class="bg-slate-950/70 border border-slate-800/80 rounded px-2 py-1 leading-snug">${l}</div>`).join('');
 }
 
+function getFxLayer() {
+  if (typeof document === 'undefined' || !document.body) return null;
+  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  let layer = document.getElementById('fx-layer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'fx-layer';
+    document.body.appendChild(layer);
+  }
+  return layer;
+}
+
+function getTableCenter() {
+  const center = document.querySelector('.oval-center') || document.querySelector('.oval-felt') || document.getElementById('game-arena');
+  if (!center || !center.getBoundingClientRect) return { x: 480, y: 320 };
+  const r = center.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+function getSeatPoint(seatIdx) {
+  if (seatIdx === 0) {
+    const arena = document.getElementById('game-arena');
+    if (arena && arena.getBoundingClientRect) {
+      const r = arena.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.bottom - 62 };
+    }
+    return { x: 480, y: 520 };
+  }
+  const el = document.querySelector(`.oval-seat[data-seat="${seatIdx}"]`);
+  if (el && el.getBoundingClientRect) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  const c = getTableCenter();
+  return { x: c.x, y: c.y - 110 };
+}
+
+export function animateDeal(seatCount = 4, rounds = 2) {
+  const layer = getFxLayer();
+  if (!layer || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  requestAnimationFrame(() => {
+    const from = getTableCenter();
+    const totalRounds = Math.min(rounds, 3);
+    let idx = 0;
+    for (let r = 0; r < totalRounds; r++) {
+      for (let s = 0; s < seatCount; s++) {
+        const to = getSeatPoint(s);
+        const card = document.createElement('div');
+        card.className = 'fx-card fx-card-back';
+        layer.appendChild(card);
+        const rot = (Math.random() - 0.5) * 34;
+        const delay = idx * 38;
+        idx++;
+        const anim = card.animate([
+          { transform: `translate3d(${from.x - 22}px, ${from.y - 31}px, 0) scale(0.55) rotate(${-rot}deg)`, opacity: 0.2 },
+          { transform: `translate3d(${(from.x + to.x) / 2 - 22}px, ${(from.y + to.y) / 2 - 42}px, 0) scale(0.95) rotate(${rot * 0.4}deg)`, opacity: 1, offset: 0.55 },
+          { transform: `translate3d(${to.x - 22}px, ${to.y - 31}px, 0) scale(0.72) rotate(${rot}deg)`, opacity: 0 }
+        ], { duration: 340, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+        anim.onfinish = () => card.remove();
+      }
+    }
+  });
+}
+
+export function animateCardFlight(fromSeat = 0, label = '', isRedCard = false, reverse = false) {
+  const layer = getFxLayer();
+  if (!layer || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  requestAnimationFrame(() => {
+    const seatPt = getSeatPoint(fromSeat);
+    const centerPt = getTableCenter();
+    const from = reverse ? centerPt : seatPt;
+    const to = reverse ? seatPt : centerPt;
+    const card = document.createElement('div');
+    if (label) {
+      card.className = 'fx-card fx-card-face';
+      card.style.color = isRedCard ? '#dc2626' : '#0f172a';
+      card.textContent = label;
+    } else {
+      card.className = 'fx-card fx-card-back';
+    }
+    layer.appendChild(card);
+    const rot = (Math.random() - 0.5) * 26;
+    const anim = card.animate([
+      { transform: `translate3d(${from.x - 22}px, ${from.y - 31}px, 0) scale(0.78) rotate(${-rot}deg)`, opacity: 0.95 },
+      { transform: `translate3d(${(from.x + to.x) / 2 - 22}px, ${(from.y + to.y) / 2 - 46}px, 0) scale(1.08) rotate(${rot * 0.25}deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate3d(${to.x - 22}px, ${to.y - 31}px, 0) scale(0.92) rotate(${rot * 0.5}deg)`, opacity: 0 }
+    ], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+    anim.onfinish = () => card.remove();
+  });
+}
+
+export function animateChipBet(fromSeat = 0, amount = 20) {
+  const layer = getFxLayer();
+  if (!layer || !amount || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  requestAnimationFrame(() => {
+    const from = getSeatPoint(fromSeat);
+    const to = getTableCenter();
+    const chipCls = amount >= 500 ? 'fx-chip-gold' : amount >= 100 ? 'fx-chip-black' : amount >= 25 ? 'fx-chip-green' : 'fx-chip-red';
+    const count = amount >= 200 ? 4 : amount >= 50 ? 3 : 2;
+    for (let i = 0; i < count; i++) {
+      const chip = document.createElement('div');
+      chip.className = `fx-chip ${chipCls}`;
+      chip.textContent = '$';
+      layer.appendChild(chip);
+      const jx = (Math.random() - 0.5) * 18;
+      const jy = (Math.random() - 0.5) * 14;
+      const anim = chip.animate([
+        { transform: `translate3d(${from.x - 12}px, ${from.y - 12}px, 0) scale(0.7)`, opacity: 0.9 },
+        { transform: `translate3d(${(from.x + to.x) / 2 - 12 + jx}px, ${(from.y + to.y) / 2 - 28}px, 0) scale(1.08)`, opacity: 1, offset: 0.55 },
+        { transform: `translate3d(${to.x - 12 + jx}px, ${to.y - 12 + jy}px, 0) scale(0.85)`, opacity: 0 }
+      ], { duration: 360, delay: i * 48, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+      anim.onfinish = () => chip.remove();
+    }
+    const badge = document.createElement('div');
+    badge.className = 'fx-float-label';
+    badge.textContent = `+$${amount}`;
+    layer.appendChild(badge);
+    const bAnim = badge.animate([
+      { transform: `translate3d(${to.x - 24}px, ${to.y - 16}px, 0) scale(0.85)`, opacity: 0 },
+      { transform: `translate3d(${to.x - 24}px, ${to.y - 36}px, 0) scale(1.05)`, opacity: 1, offset: 0.35 },
+      { transform: `translate3d(${to.x - 24}px, ${to.y - 54}px, 0) scale(0.95)`, opacity: 0 }
+    ], { duration: 680, delay: 110, easing: 'ease-out', fill: 'both' });
+    bAnim.onfinish = () => badge.remove();
+  });
+}
+
+export function animatePotSweep(toSeat = 0, amount = 0) {
+  const layer = getFxLayer();
+  if (!layer || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  requestAnimationFrame(() => {
+    const from = getTableCenter();
+    const to = getSeatPoint(toSeat);
+    for (let i = 0; i < 6; i++) {
+      const chip = document.createElement('div');
+      chip.className = 'fx-chip fx-chip-gold';
+      chip.textContent = '$';
+      layer.appendChild(chip);
+      const jx = (Math.random() - 0.5) * 26;
+      const jy = (Math.random() - 0.5) * 18;
+      const anim = chip.animate([
+        { transform: `translate3d(${from.x - 12 + jx}px, ${from.y - 12 + jy}px, 0) scale(1)`, opacity: 1 },
+        { transform: `translate3d(${to.x - 12}px, ${to.y - 12}px, 0) scale(0.75)`, opacity: 0 }
+      ], { duration: 480, delay: i * 45, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+      anim.onfinish = () => chip.remove();
+    }
+    if (amount > 0) {
+      const badge = document.createElement('div');
+      badge.className = 'fx-float-label';
+      badge.textContent = `WIN +$${amount}`;
+      layer.appendChild(badge);
+      const bAnim = badge.animate([
+        { transform: `translate3d(${to.x - 36}px, ${to.y - 10}px, 0) scale(0.9)`, opacity: 0 },
+        { transform: `translate3d(${to.x - 36}px, ${to.y - 34}px, 0) scale(1.1)`, opacity: 1, offset: 0.35 },
+        { transform: `translate3d(${to.x - 36}px, ${to.y - 54}px, 0) scale(1)`, opacity: 0 }
+      ], { duration: 900, delay: 180, easing: 'ease-out', fill: 'both' });
+      bAnim.onfinish = () => badge.remove();
+    }
+  });
+}
+
 export function renderOvalTable({ seats = [], centerHtml = '' }) {
   const LAYOUTS = {
     1: [[50, 4]],
@@ -161,7 +321,7 @@ export function renderOvalTable({ seats = [], centerHtml = '' }) {
     if (s.active) cls.push('oval-seat-active');
     if (s.dim) cls.push('oval-seat-dim');
     return `
-      <div class="${cls.join(' ')}" style="--sx:${x}%;--sy:${y}%;">
+      <div class="${cls.join(' ')}" data-seat="${s.seatIdx ?? (i + 1)}" style="--sx:${x}%;--sy:${y}%;">
         <div class="text-[11px] font-bold text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap">
           <span>${s.name}</span>${s.badge || ''}
         </div>

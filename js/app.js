@@ -1,4 +1,4 @@
-// Grand Card Parlor — Modular ES Entry Point & 27-Game Registry
+// Grand Card Parlor — Modular ES Entry Point & 46-Game Registry
 // To add a new game: create js/games/<id>.js exporting { meta, engine }, import it below, and add it to GAME_ENTRIES.
 
 import { Sound } from './core/sound.js';
@@ -15,64 +15,102 @@ import * as kuhn from './games/kuhn.js';
 import * as videopoker from './games/videopoker.js';
 import * as threecard from './games/threecard.js';
 import * as baccarat from './games/baccarat.js';
+import * as shortdeck from './games/shortdeck.js';
+import * as fivecarddraw from './games/fivecarddraw.js';
+import * as sevenstud from './games/sevenstud.js';
+import * as paigow from './games/paigow.js';
+import * as caribbean from './games/caribbean.js';
 import * as tienlen from './games/tienlen.js';
+import * as tienlenmb from './games/tienlenmb.js';
 import * as phom from './games/phom.js';
 import * as maubinh from './games/maubinh.js';
 import * as samloc from './games/samloc.js';
 import * as xidach from './games/xidach.js';
 import * as bigtwo from './games/bigtwo.js';
 import * as lieng from './games/lieng.js';
+import * as bacay from './games/bacay.js';
+import * as doudizhu from './games/doudizhu.js';
+import * as koikoi from './games/koikoi.js';
 import * as hearts from './games/hearts.js';
 import * as spades from './games/spades.js';
 import * as euchre from './games/euchre.js';
 import * as bridge from './games/bridge.js';
 import * as ohhell from './games/ohhell.js';
+import * as cribbage from './games/cribbage.js';
+import * as belote from './games/belote.js';
+import * as skat from './games/skat.js';
+import * as pinochle from './games/pinochle.js';
 import * as gin from './games/gin.js';
 import * as durak from './games/durak.js';
 import * as crazy8 from './games/crazy8.js';
 import * as uno from './games/uno.js';
 import * as president from './games/president.js';
+import * as cheat from './games/cheat.js';
+import * as rummy500 from './games/rummy500.js';
+import * as canasta from './games/canasta.js';
 import * as klondike from './games/klondike.js';
 import * as freecell from './games/freecell.js';
 import * as spider from './games/spider.js';
+import * as tripeaks from './games/tripeaks.js';
+import * as pyramid from './games/pyramid.js';
+import * as yukon from './games/yukon.js';
 
 const GAME_ENTRIES = [
   // Casino & Poker
   { mod: blackjack, cat: 'casino' },
   { mod: holdem, cat: 'casino' },
+  { mod: shortdeck, cat: 'casino' },
   { mod: omaha, cat: 'casino' },
+  { mod: fivecarddraw, cat: 'casino' },
+  { mod: sevenstud, cat: 'casino' },
+  { mod: paigow, cat: 'casino' },
+  { mod: caribbean, cat: 'casino' },
   { mod: kuhn, cat: 'casino' },
   { mod: videopoker, cat: 'casino' },
   { mod: threecard, cat: 'casino' },
   { mod: baccarat, cat: 'casino' },
   // Vietnamese & Asian
   { mod: tienlen, cat: 'asian' },
+  { mod: tienlenmb, cat: 'asian' },
   { mod: phom, cat: 'asian' },
   { mod: maubinh, cat: 'asian' },
   { mod: samloc, cat: 'asian' },
   { mod: xidach, cat: 'asian' },
   { mod: bigtwo, cat: 'asian' },
   { mod: lieng, cat: 'asian' },
-  // Trick-Taking
+  { mod: bacay, cat: 'asian' },
+  { mod: doudizhu, cat: 'asian' },
+  { mod: koikoi, cat: 'asian' },
+  // Trick-Taking & Strategy
   { mod: hearts, cat: 'trick' },
   { mod: spades, cat: 'trick' },
   { mod: euchre, cat: 'trick' },
   { mod: bridge, cat: 'trick' },
   { mod: ohhell, cat: 'trick' },
-  // Shedding, Rummy & Battle
+  { mod: cribbage, cat: 'trick' },
+  { mod: belote, cat: 'trick' },
+  { mod: skat, cat: 'trick' },
+  { mod: pinochle, cat: 'trick' },
+  // Shedding, Rummy & Bluffing
   { mod: gin, cat: 'shedding' },
   { mod: durak, cat: 'shedding' },
   { mod: crazy8, cat: 'shedding' },
   { mod: uno, cat: 'shedding' },
   { mod: president, cat: 'shedding' },
+  { mod: cheat, cat: 'shedding' },
+  { mod: rummy500, cat: 'shedding' },
+  { mod: canasta, cat: 'shedding' },
   // Solitaire
   { mod: klondike, cat: 'solitaire' },
   { mod: freecell, cat: 'solitaire' },
-  { mod: spider, cat: 'solitaire' }
+  { mod: spider, cat: 'solitaire' },
+  { mod: tripeaks, cat: 'solitaire' },
+  { mod: pyramid, cat: 'solitaire' },
+  { mod: yukon, cat: 'solitaire' }
 ];
 
 const CATEGORIES = [
-  { id: 'all', label: 'All (27)' },
+  { id: 'all', label: 'All (46)' },
   { id: 'casino', label: 'Casino & Poker' },
   { id: 'asian', label: 'Vietnamese & Asian' },
   { id: 'trick', label: 'Trick-Taking' },

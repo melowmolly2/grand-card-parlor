@@ -33,6 +33,7 @@ export const Sound = {
   isMuted: () => muted,
   toggle: () => { muted = !muted; return muted; },
   card: () => { tone(520, 0.055, 'triangle', 0.07); tone(260, 0.04, 'sine', 0.04, 0.02); },
+  deal: () => { tone(440, 0.04, 'triangle', 0.055, 0); tone(510, 0.04, 'triangle', 0.055, 0.045); tone(580, 0.045, 'triangle', 0.06, 0.09); },
   chip: () => { tone(1280, 0.06, 'sine', 0.06); tone(1680, 0.05, 'sine', 0.04, 0.025); },
   win: () => { tone(523.25, 0.14, 'triangle', 0.09, 0); tone(659.25, 0.14, 'triangle', 0.09, 0.1); tone(783.99, 0.24, 'triangle', 0.1, 0.2); },
   lose: () => { tone(311, 0.16, 'sawtooth', 0.05, 0); tone(246, 0.22, 'sawtooth', 0.05, 0.12); },

@@ -1,4 +1,4 @@
-// Grand Card Parlor — Modular ES Entry Point & 50-Game Registry
+// Grand Card Parlor — Modular ES Entry Point & 57-Game Registry
 // To add a new game: create js/games/<id>.js exporting { meta, engine }, import it below, and add it to GAME_ENTRIES.
 
 import { Sound } from './core/sound.js';
@@ -58,6 +58,13 @@ import * as explodingkittens from './games/explodingkittens.js';
 import * as loveletter from './games/loveletter.js';
 import * as coup from './games/coup.js';
 import * as sushigo from './games/sushigo.js';
+import * as take6 from './games/take6.js';
+import * as nothanks from './games/nothanks.js';
+import * as skull from './games/skull.js';
+import * as cockroach from './games/cockroach.js';
+import * as scout from './games/scout.js';
+import * as lama from './games/lama.js';
+import * as unstableunicorns from './games/unstableunicorns.js';
 
 const GAME_ENTRIES = [
   // Casino & Poker
@@ -115,7 +122,14 @@ const GAME_ENTRIES = [
   { mod: explodingkittens, cat: 'party' },
   { mod: loveletter, cat: 'party' },
   { mod: coup, cat: 'party' },
-  { mod: sushigo, cat: 'party' }
+  { mod: sushigo, cat: 'party' },
+  { mod: take6, cat: 'party' },
+  { mod: nothanks, cat: 'party' },
+  { mod: skull, cat: 'party' },
+  { mod: cockroach, cat: 'party' },
+  { mod: scout, cat: 'party' },
+  { mod: lama, cat: 'party' },
+  { mod: unstableunicorns, cat: 'party' }
 ];
 
 const CATEGORIES = [

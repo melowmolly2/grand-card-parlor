@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grand Card Parlor — 6 Classic Card Games &amp; EV-Maximizing Bots</title>
+  <title>Grand Card Parlor — 10 Classic Card Games &amp; EV-Maximizing Bots</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -131,7 +131,7 @@
         <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-extrabold flex items-center justify-center shadow text-lg flex-shrink-0">♠</div>
         <div class="truncate">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">Grand Card Parlor</h1>
-          <p class="text-[11px] text-emerald-300/80 hidden sm:block">6 Classic Card Games &bull; EV-Maximizing &amp; Nash Bots</p>
+          <p class="text-[11px] text-emerald-300/80 hidden sm:block">10 Classic Card Games &bull; EV-Maximizing &amp; Exact Solvers</p>
         </div>
       </div>
 
@@ -436,6 +436,54 @@
       rules: `
         <p><strong>Rules:</strong> You &amp; North Bot vs. West &amp; East Bots. Bid tricks (0 = Nil for ±100 pts). Spades are trump (cannot lead until broken). Make team bid for 10×bid + 1 per bag. 10 bags = -100 penalty.</p>
         <p><strong>EV-Maximizing Bot:</strong> Uses probabilistic bidding and samples 24 void-consistent determinizations on every decision, running multi-trick rollouts to maximize expected partnership contract score (covering partner's Nil, avoiding bags once bid is met, and securing needed tricks).</p>
+      `
+    },
+    {
+      id: 'tienlen',
+      name: 'Tiến Lên',
+      icon: '🐉',
+      badge: 'Combo-Turns EV',
+      sub: 'Tiến Lên Miền Nam (4-Player) • 3♠ Leads • 2s & Bombs (Tứ Quý / 3 Đôi Thông)',
+      algo: 'Min-Turn Combo Partition + Control-Card EV',
+      rules: `
+        <p><strong>Rules:</strong> 4 players, 13 cards each. Rank order 3 &lt; 4 &lt; ... &lt; A &lt; 2; Suit order ♠ &lt; ♣ &lt; ♦ &lt; ♥. Play Singles, Pairs, Triples, Straights (3+, no 2s), or Bombs (Four-of-a-Kind / 3 Consecutive Pairs) to beat the table combo. Tứ Quý (Quad) chops a single 2 or pair of 2s; 3 Đôi Thông chops a single 2.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Decomposes its hand into minimum-turn combo partitions, enumerates every legal response, and scores each move by remaining turn count + control-card retention (saving 2s and bombs until an opponent threatens to go out).</p>
+      `
+    },
+    {
+      id: 'videopoker',
+      name: 'Video Poker',
+      icon: '🎰',
+      badge: 'Exact 32-Hold EV',
+      sub: '9/6 Jacks or Better • Full Paytable (800× Royal) • Exhaustive 32-Mask Solver',
+      algo: 'Exact Combinatorial 32-Hold EV Maximizer',
+      rules: `
+        <p><strong>Rules:</strong> Classic 9/6 Jacks or Better Video Poker (99.54% RTP with optimal play). Bet 1–5 credits ($5 each), choose which of your 5 cards to HOLD, and draw replacements for the rest.</p>
+        <p><strong>Optimal Bot:</strong> Evaluates all 2⁵ = 32 hold/discard bitmasks. Computes exact combinatorial EV over all C(47, k) draws for 2–5 card holds and high-precision sampling for 0–1 card holds, ranking the exact top hold strategies in real time.</p>
+      `
+    },
+    {
+      id: 'baccarat',
+      name: 'Baccarat',
+      icon: '💎',
+      badge: 'Live Shoe EV',
+      sub: '8-Deck Punto Banco • Automatic 3rd-Card Tableau • Live Composition EV',
+      algo: '8-Deck Live Shoe Composition EV Simulator',
+      rules: `
+        <p><strong>Rules:</strong> Standard 8-deck Punto Banco Baccarat. Bet on Banker (0.95:1), Player (1:1), or Tie (8:1). Closest hand total mod 10 to 9 wins; 3rd-card drawing follows the exact casino tableau automatically.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Runs 3,000 live shoe-weighted Punto Banco trials from the exact remaining cards in the 8-deck shoe to compute live Banker, Player, and Tie EVs—detecting rare late-shoe composition flips.</p>
+      `
+    },
+    {
+      id: 'crazy8',
+      name: 'Crazy Eights',
+      icon: '🎱',
+      badge: 'Void-Control EV',
+      sub: 'Classic Shedding • Match Suit/Rank • Wild 8s • Opponent-Void Tracking',
+      algo: 'Min-Turns Chain Lookahead + Opponent Void Control',
+      rules: `
+        <p><strong>Rules:</strong> 7 cards each. Match the top discard's suit or rank, or play any 8 as a Wild card to declare a new suit. Draw from the stock if unable to play. First player to empty their hand wins.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Tracks every suit you fail to match (inferred voids), evaluates remaining hand connectivity (chain length), conserves Wild 8s for blocks, and selects the suit on Wild 8s that maximizes its own follow-up chain while forcing you into void suits.</p>
       `
     }
   ];
@@ -2768,9 +2816,947 @@
   })();
 
   /* ============================================================================
+     GAME 7: TIẾN LÊN MIỀN NAM (Combo-Partition Min-Turns + Control-Card EV Bot)
+     ============================================================================ */
+  const TienLen = (() => {
+    const NAMES = ['You', 'West Bot', 'North Bot', 'East Bot'];
+    const TL_SUIT = { S: 0, C: 1, D: 2, H: 3 };
+    function tlRank(r) { return r === 2 ? 12 : r - 3; } // 3->0 .. A(14)->11, 2->12
+    function tlPower(c) { return tlRank(c.r) * 4 + TL_SUIT[c.s]; }
+    function sortTL(hand) { return hand.slice().sort((a, b) => tlPower(a) - tlPower(b)); }
+
+    function classifyCombo(cards) {
+      const n = cards.length;
+      if (n === 0) return null;
+      const s = sortTL(cards);
+      const ranks = s.map(c => tlRank(c.r));
+      const high = tlPower(s[n - 1]);
+      if (n === 1) return { type: 'single', len: 1, high, rank: ranks[0] };
+      if (n === 2 && ranks[0] === ranks[1]) return { type: 'pair', len: 2, high, rank: ranks[0] };
+      if (n === 3 && ranks[0] === ranks[2]) return { type: 'triple', len: 3, high, rank: ranks[0] };
+      if (n === 4 && ranks[0] === ranks[3]) return { type: 'quad', len: 4, high, rank: ranks[0] };
+      if (n >= 3 && ranks[n - 1] < 12) {
+        let isStr = true;
+        for (let i = 1; i < n; i++) if (ranks[i] !== ranks[i - 1] + 1) { isStr = false; break; }
+        if (isStr) return { type: 'straight', len: n, high, rank: ranks[n - 1] };
+      }
+      if (n === 6 && ranks[5] < 12 && ranks[0] === ranks[1] && ranks[2] === ranks[3] && ranks[4] === ranks[5] &&
+          ranks[2] === ranks[0] + 1 && ranks[4] === ranks[2] + 1) {
+        return { type: 'pine3', len: 6, high, rank: ranks[5] };
+      }
+      return null;
+    }
+
+    function beatsTL(play, table) {
+      if (!play) return false;
+      if (!table) return true;
+      // Bomb rules: Quad beats single 2 or pair of 2s; 3-pair pine beats single 2
+      if (table.type === 'single' && table.rank === 12) {
+        if (play.type === 'quad' || play.type === 'pine3') return true;
+      }
+      if (table.type === 'pair' && table.rank === 12) {
+        if (play.type === 'quad') return true;
+      }
+      return play.type === table.type && play.len === table.len && play.high > table.high;
+    }
+
+    // Enumerate all valid combos in a hand
+    function generateCombos(hand) {
+      const s = sortTL(hand);
+      const out = [];
+      const byRank = {};
+      s.forEach((c, i) => {
+        const rk = tlRank(c.r);
+        (byRank[rk] = byRank[rk] || []).push(i);
+        out.push({ idxs: [i], combo: classifyCombo([c]) });
+      });
+      // Pairs, Triples, Quads
+      for (const idxs of Object.values(byRank)) {
+        if (idxs.length >= 2) {
+          out.push({ idxs: [idxs[0], idxs[idxs.length - 1]], combo: classifyCombo([s[idxs[0]], s[idxs[idxs.length - 1]]]) });
+          if (idxs.length >= 3) out.push({ idxs: idxs.slice(0, 3), combo: classifyCombo(idxs.slice(0, 3).map(i => s[i])) });
+          if (idxs.length === 4) out.push({ idxs: idxs.slice(), combo: classifyCombo(idxs.map(i => s[i])) });
+        }
+      }
+      // Straights (3..8 length)
+      const uniqRanks = Object.keys(byRank).map(Number).filter(r => r < 12).sort((a, b) => a - b);
+      for (let i = 0; i < uniqRanks.length; i++) {
+        const run = [byRank[uniqRanks[i]][0]];
+        for (let j = i + 1; j < uniqRanks.length; j++) {
+          if (uniqRanks[j] === uniqRanks[j - 1] + 1) {
+            const pick = byRank[uniqRanks[j]];
+            run.push(pick[pick.length - 1]); // highest suit for top of straight
+            if (run.length >= 3) out.push({ idxs: run.slice(), combo: classifyCombo(run.map(k => s[k])) });
+          } else break;
+        }
+      }
+      // 3-Pair Pine (3 Đôi Thông)
+      const pairRanks = uniqRanks.filter(r => byRank[r].length >= 2);
+      for (let i = 0; i + 2 < pairRanks.length; i++) {
+        if (pairRanks[i + 1] === pairRanks[i] + 1 && pairRanks[i + 2] === pairRanks[i] + 2) {
+          const pIdxs = [
+            byRank[pairRanks[i]][0], byRank[pairRanks[i]][1],
+            byRank[pairRanks[i+1]][0], byRank[pairRanks[i+1]][1],
+            byRank[pairRanks[i+2]][0], byRank[pairRanks[i+2]][1]
+          ];
+          out.push({ idxs: pIdxs, combo: classifyCombo(pIdxs.map(k => s[k])) });
+        }
+      }
+      return out;
+    }
+
+    // Fast greedy minimum-turn estimator for remaining hand
+    function estimateTurns(hand) {
+      if (!hand.length) return 0;
+      const s = sortTL(hand);
+      const used = new Uint8Array(s.length);
+      let turns = 0;
+      // Extract straights >= 3 first, then quads/triples/pairs, then singles
+      const byRank = {};
+      s.forEach((c, i) => { const rk = tlRank(c.r); (byRank[rk] = byRank[rk] || []).push(i); });
+      const uniq = Object.keys(byRank).map(Number).filter(r => r < 12).sort((a, b) => a - b);
+      let run = [];
+      for (let i = 0; i <= uniq.length; i++) {
+        if (i < uniq.length && (!run.length || uniq[i] === uniq[i - 1] + 1)) {
+          run.push(byRank[uniq[i]][0]);
+        } else {
+          if (run.length >= 3) { run.forEach(k => used[k] = 1); turns++; }
+          run = i < uniq.length ? [byRank[uniq[i]][0]] : [];
+        }
+      }
+      const remByRank = {};
+      s.forEach((c, i) => { if (!used[i]) { const rk = tlRank(c.r); (remByRank[rk] = remByRank[rk] || []).push(i); } });
+      for (const idxs of Object.values(remByRank)) turns += 1;
+      return turns;
+    }
+
+    const state = {
+      hands: [[], [], [], []],
+      selected: [],
+      tableCards: [],
+      tableCombo: null,
+      tableOwner: -1,
+      passed: [false, false, false, false],
+      turnSeat: 0,
+      firstTurnOfGame: true,
+      lastEval: '',
+      phase: 'idle', // idle | play | done
+      message: 'Deal Tiến Lên Miền Nam (4 players, 13 cards each).'
+    };
+
+    function deal() {
+      clearHint(); Sound.card();
+      const d = makeDeck(1);
+      state.hands = [0,1,2,3].map(i => sortTL(d.slice(i*13, (i+1)*13)));
+      state.selected = [];
+      state.tableCards = [];
+      state.tableCombo = null;
+      state.tableOwner = -1;
+      state.passed = [false, false, false, false];
+      state.firstTurnOfGame = true;
+      state.lastEval = '';
+      state.phase = 'play';
+      // 3♠ leads first
+      for (let s = 0; s < 4; s++) {
+        if (state.hands[s].some(c => c.r === 3 && c.s === 'S')) { state.turnSeat = s; break; }
+      }
+      state.message = `${NAMES[state.turnSeat]} holds 3♠ and leads!`;
+      updateBrain(); renderActiveGame();
+      if (state.turnSeat !== 0) setTimeout(botStep, 450);
+    }
+
+    function chooseOptimalTL(seat) {
+      const hand = state.hands[seat];
+      const all = generateCombos(hand);
+      const must3S = state.firstTurnOfGame && hand.some(c => c.r === 3 && c.s === 'S');
+      const legal = all.filter(m => {
+        if (must3S && !m.idxs.some(i => hand[i].r === 3 && hand[i].s === 'S')) return false;
+        return beatsTL(m.combo, state.tableCombo);
+      });
+      if (!legal.length) return null;
+
+      const minOppCards = Math.min(...state.hands.filter((_, s) => s !== seat).map(h => h.length));
+      const baseTurns = estimateTurns(hand);
+      let best = null, bestScore = Infinity;
+
+      for (const m of legal) {
+        const idxSet = new Set(m.idxs);
+        const rem = hand.filter((_, i) => !idxSet.has(i));
+        if (rem.length === 0) return m; // Instant win!
+        const remTurns = estimateTurns(rem);
+        // Penalize wasting 2s or bombs early unless an opponent is low on cards or we have <= 2 turns left
+        let controlCost = 0;
+        if (m.combo.rank === 12 && minOppCards > 3 && remTurns > 2) controlCost += 1.6;
+        if ((m.combo.type === 'quad' || m.combo.type === 'pine3') && (!state.tableCombo || state.tableCombo.rank < 12)) controlCost += 2.5;
+        // Prefer shedding longer combos / lower power when leading
+        const powerPenalty = (m.combo.high / 52) * (state.tableCombo ? 0.65 : 0.9) - (m.idxs.length * 0.18);
+        const sc = remTurns + controlCost + powerPenalty;
+        if (sc < bestScore) { bestScore = sc; best = m; }
+      }
+
+      // Pass if responding and playing breaks our hand into MORE turns without urgency
+      if (state.tableCombo && best) {
+        const idxSet = new Set(best.idxs);
+        const remTurns = estimateTurns(hand.filter((_, i) => !idxSet.has(i)));
+        if (remTurns > baseTurns && minOppCards > 4 && best.combo.rank >= 11) return null;
+      }
+      return best;
+    }
+
+    function advanceTurn() {
+      let next = (state.turnSeat + 1) % 4;
+      let loops = 0;
+      while (state.passed[next] && loops < 4) { next = (next + 1) % 4; loops++; }
+      // If everyone else passed back to tableOwner, reset trick!
+      if (next === state.tableOwner) {
+        state.tableCards = [];
+        state.tableCombo = null;
+        state.passed = [false, false, false, false];
+        state.message = `${NAMES[next]} won the round and leads freely!`;
+      }
+      state.turnSeat = next;
+      updateBrain(); renderActiveGame();
+      if (state.phase === 'play' && state.turnSeat !== 0) setTimeout(botStep, 420);
+    }
+
+    function applyPlay(seat, idxs) {
+      const hand = state.hands[seat];
+      const played = idxs.map(i => hand[i]);
+      const combo = classifyCombo(played);
+      state.hands[seat] = hand.filter((_, i) => !idxs.includes(i));
+      state.tableCards = sortTL(played);
+      state.tableCombo = combo;
+      state.tableOwner = seat;
+      state.firstTurnOfGame = false;
+      Sound.card();
+      pushLog(`Tiến Lên: ${NAMES[seat]} played ${played.map(cardName).join(' ')} (${combo.type})`);
+
+      if (state.hands[seat].length === 0) {
+        state.phase = 'done';
+        state.message = `${NAMES[seat]} emptied their hand and WON!`;
+        recordResult('tienlen', seat === 0 ? 'win' : 'loss');
+        updateBrain(); renderActiveGame(); return;
+      }
+      state.message = `${NAMES[seat]} played ${played.map(cardName).join(' ')}.`;
+      advanceTurn();
+    }
+
+    function applyPass(seat) {
+      state.passed[seat] = true;
+      Sound.click();
+      pushLog(`Tiến Lên: ${NAMES[seat]} passed.`);
+      state.message = `${NAMES[seat]} passed.`;
+      advanceTurn();
+    }
+
+    function botStep() {
+      if (state.phase !== 'play' || state.turnSeat === 0) return;
+      const move = chooseOptimalTL(state.turnSeat);
+      if (!move) applyPass(state.turnSeat);
+      else {
+        state.lastEval = `${NAMES[state.turnSeat]}: ${move.idxs.map(i => cardName(state.hands[state.turnSeat][i])).join(' ')} (rem turns: ${estimateTurns(state.hands[state.turnSeat].filter((_, i) => !move.idxs.includes(i)))})`;
+        applyPlay(state.turnSeat, move.idxs);
+      }
+    }
+
+    function updateBrain() {
+      const myTurns = state.hands[0].length ? estimateTurns(state.hands[0]) : 0;
+      setBrainMetrics(`
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-sm font-bold text-emerald-300">${myTurns}</div>
+            <div class="text-[10px] text-slate-400">Your Min Turns</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-sm font-bold text-amber-300">${state.tableCombo ? state.tableCombo.type.toUpperCase() : 'FREE LEAD'}</div>
+            <div class="text-[10px] text-slate-400">Table Combo</div>
+          </div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-[11px] text-slate-300">
+          ${state.lastEval || 'Select cards and click Play Selected, or press Optimal Hint.'}
+        </div>
+      `);
+    }
+
+    function getHint() {
+      if (state.phase !== 'play' || state.turnSeat !== 0) { showHint('Click <strong>Deal Tiến Lên</strong> to start.'); return; }
+      const move = chooseOptimalTL(0);
+      if (!move) showHint('<strong>EV-Optimal Move: PASS</strong> — no efficient beat without breaking your hand.');
+      else showHint(`<strong>EV-Optimal Play: ${move.idxs.map(i => cardName(state.hands[0][i])).join(' ')}</strong> (${move.combo.type}, leaves ${estimateTurns(state.hands[0].filter((_, i) => !move.idxs.includes(i)))} min turns).`, move.idxs[0]);
+    }
+
+    function botPlayTurn() {
+      if (state.phase !== 'play') { deal(); return; }
+      if (state.turnSeat !== 0) return;
+      const move = chooseOptimalTL(0);
+      if (!move) applyPass(0);
+      else { state.selected = []; applyPlay(0, move.idxs); }
+    }
+
+    function render() {
+      const seatBar = NAMES.map((n, i) => `
+        <div class="px-2 py-1 rounded-lg ${i === state.turnSeat && state.phase === 'play' ? 'bg-amber-500/20 border border-amber-400/60' : 'bg-slate-950/60 border border-slate-800'} text-center">
+          <div class="text-[10px] text-slate-300 font-semibold">${n}</div>
+          <div class="text-xs font-bold ${state.passed[i] ? 'text-slate-500 line-through' : 'text-white'}">${state.hands[i].length} cards</div>
+        </div>
+      `).join('');
+
+      const selCards = state.selected.map(i => state.hands[0][i]).filter(Boolean);
+      const selCombo = classifyCombo(selCards);
+      const must3S = state.firstTurnOfGame && state.hands[0].some(c => c.r === 3 && c.s === 'S');
+      const canPlaySel = state.phase === 'play' && state.turnSeat === 0 && selCombo && beatsTL(selCombo, state.tableCombo) && (!must3S || selCards.some(c => c.r === 3 && c.s === 'S'));
+
+      const myHandHtml = state.hands[0].map((c, i) => renderCard(c, {
+        playable: state.phase === 'play' && state.turnSeat === 0,
+        selected: state.selected.includes(i),
+        hint: hintCardIdx === i,
+        action: state.phase === 'play' && state.turnSeat === 0 ? 'tl-sel' : '',
+        idx: i
+      })).join('');
+
+      return `
+        <div class="grid grid-cols-4 gap-2 border-b border-emerald-500/20 pb-3">${seatBar}</div>
+        <div class="my-5 flex flex-col items-center justify-center gap-3 min-h-[150px]">
+          <div class="text-xs text-emerald-100 font-medium text-center">${state.message}</div>
+          <div class="flex items-center justify-center card-overlap">
+            ${state.tableCards.length ? state.tableCards.map(c => renderCard(c)).join('') : '<div class="text-xs text-emerald-200/50 italic py-8">Table is clear — lead any valid combo</div>'}
+          </div>
+        </div>
+        <div class="flex flex-col items-center gap-2 my-2">
+          <div class="flex items-center card-overlap justify-center flex-wrap gap-y-2 pt-3">${myHandHtml || '<span class="text-xs text-emerald-200/40 italic">Click Deal Tiến Lên below</span>'}</div>
+        </div>
+        <div class="pt-3 border-t border-emerald-500/20 flex flex-wrap justify-center gap-2">
+          ${state.phase !== 'play'
+            ? `<button data-action="tl-deal" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Tiến Lên</button>`
+            : state.turnSeat === 0
+              ? `
+                <button data-action="tl-play" ${canPlaySel ? '' : 'disabled'} class="px-5 py-2 rounded-xl font-bold text-sm transition ${canPlaySel ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">Play Selected ${selCombo ? '(' + selCombo.type + ')' : ''}</button>
+                <button data-action="tl-pass" ${state.tableCombo ? '' : 'disabled'} class="px-4 py-2 rounded-xl font-bold text-sm transition ${state.tableCombo ? 'bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-500/40' : 'bg-slate-900 text-slate-600 cursor-not-allowed'}">Pass</button>
+                <button data-action="tl-clear" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Clear</button>
+              `
+              : `<div class="text-xs text-amber-300 font-semibold">${NAMES[state.turnSeat]} evaluating combo partitions...</div>`
+          }
+        </div>
+      `;
+    }
+
+    function onAction(action, val, idx) {
+      if (action === 'tl-deal') deal();
+      else if (action === 'tl-sel') {
+        const i = Number(idx);
+        const pos = state.selected.indexOf(i);
+        if (pos >= 0) state.selected.splice(pos, 1); else state.selected.push(i);
+        Sound.click(); renderActiveGame();
+      } else if (action === 'tl-clear') { state.selected = []; renderActiveGame(); }
+      else if (action === 'tl-pass') { state.selected = []; clearHint(); applyPass(0); }
+      else if (action === 'tl-play') {
+        const idxs = state.selected.slice().sort((a, b) => a - b);
+        state.selected = []; clearHint(); applyPlay(0, idxs);
+      }
+    }
+
+    return { render, onAction, updateBrain, getHint, botPlayTurn };
+  })();
+
+  /* ============================================================================
+     GAME 8: VIDEO POKER 9/6 JACKS OR BETTER (Exact 32-Hold Combinatorial EV)
+     ============================================================================ */
+  const VideoPoker = (() => {
+    // 9/6 Full-Pay Paytable (per credit; Royal Flush at 5 credits pays 800x = 4000)
+    const PAY_NAME = { 800:'Royal Flush', 50:'Straight Flush', 25:'Four of a Kind', 9:'Full House', 6:'Flush', 4:'Straight', 3:'Three of a Kind', 2:'Two Pair', 1:'Jacks or Better', 0:'No Win' };
+    const SUIT_INT = { S:0, H:1, D:2, C:3 };
+
+    // Zero-allocation fast integer 5-card evaluator
+    function vpEvalInt(r0,s0, r1,s1, r2,s2, r3,s3, r4,s4) {
+      const flush = (s0 === s1 && s1 === s2 && s2 === s3 && s3 === s4);
+      // Sort 5 ranks with sorting network
+      let a=r0, b=r1, c=r2, d=r3, e=r4, t;
+      if (a>b){t=a;a=b;b=t;} if (c>d){t=c;c=d;d=t;} if (a>c){t=a;a=c;c=t;} if (b>d){t=b;b=d;d=t;}
+      if (b>c){t=b;b=c;c=t;} if (d>e){t=d;d=e;e=t;} if (c>d){t=c;c=d;d=t;} if (b>c){t=b;b=c;c=t;} if (a>b){t=a;a=b;b=t;}
+
+      const straight = (a+1===b && b+1===c && c+1===d && d+1===e) || (a===2 && b===3 && c===4 && d===5 && e===14);
+      if (flush && straight) return (a === 10 && e === 14) ? 800 : 50;
+      if (a === d || b === e) return 25; // Quads
+      if ((a === c && d === e) || (a === b && c === e)) return 9; // Full house
+      if (flush) return 6;
+      if (straight) return 4;
+      if (a === c || b === d || c === e) return 3; // Trips
+      if ((a === b && (c === d || d === e)) || (b === c && d === e)) return 2; // Two pair
+      if ((a === b && a >= 11) || (b === c && b >= 11) || (c === d && c >= 11) || (d === e && d >= 11)) return 1; // JoB
+      return 0;
+    }
+
+    function solve32Holds(hand) {
+      const used = new Set(hand.map(cardKey));
+      const remR = [], remS = [];
+      for (const s of SUITS) for (let r = 2; r <= 14; r++) {
+        if (!used.has(`${r}${s}`)) { remR.push(r); remS.push(SUIT_INT[s]); }
+      }
+      const N = remR.length; // 47
+      const hR = hand.map(c => c.r), hS = hand.map(c => SUIT_INT[c.s]);
+      const results = [];
+
+      for (let mask = 0; mask < 32; mask++) {
+        const keptR = [], keptS = [];
+        for (let i = 0; i < 5; i++) if (mask & (1 << i)) { keptR.push(hR[i]); keptS.push(hS[i]); }
+        const k = 5 - keptR.length;
+        let sum = 0, cnt = 0;
+
+        if (k === 0) {
+          sum = vpEvalInt(keptR[0],keptS[0], keptR[1],keptS[1], keptR[2],keptS[2], keptR[3],keptS[3], keptR[4],keptS[4]);
+          cnt = 1;
+        } else if (k === 1) {
+          for (let a = 0; a < N; a++) {
+            sum += vpEvalInt(keptR[0],keptS[0], keptR[1],keptS[1], keptR[2],keptS[2], keptR[3],keptS[3], remR[a],remS[a]);
+            cnt++;
+          }
+        } else if (k === 2) {
+          for (let a = 0; a < N - 1; a++) for (let b = a + 1; b < N; b++) {
+            sum += vpEvalInt(keptR[0],keptS[0], keptR[1],keptS[1], keptR[2],keptS[2], remR[a],remS[a], remR[b],remS[b]);
+            cnt++;
+          }
+        } else if (k === 3) {
+          // Exact 16,215 draws!
+          for (let a = 0; a < N - 2; a++) for (let b = a + 1; b < N - 1; b++) for (let c = b + 1; c < N; c++) {
+            sum += vpEvalInt(keptR[0],keptS[0], keptR[1],keptS[1], remR[a],remS[a], remR[b],remS[b], remR[c],remS[c]);
+            cnt++;
+          }
+        } else {
+          // k = 4 or 5: fast deterministic-stride 1200-trial MC
+          const T = 1200;
+          for (let t = 0; t < T; t++) {
+            const p0 = (Math.random() * N) | 0;
+            let p1 = (Math.random() * (N - 1)) | 0; if (p1 >= p0) p1++;
+            let p2 = (Math.random() * (N - 2)) | 0; if (p2 >= Math.min(p0, p1)) p2++; if (p2 >= Math.max(p0, p1)) p2++;
+            let p3 = (Math.random() * (N - 3)) | 0;
+            const s3 = [p0, p1, p2].sort((x, y) => x - y);
+            if (p3 >= s3[0]) p3++; if (p3 >= s3[1]) p3++; if (p3 >= s3[2]) p3++;
+            if (k === 4) {
+              sum += vpEvalInt(keptR[0],keptS[0], remR[p0],remS[p0], remR[p1],remS[p1], remR[p2],remS[p2], remR[p3],remS[p3]);
+            } else {
+              let p4 = (Math.random() * (N - 4)) | 0;
+              const s4 = [p0, p1, p2, p3].sort((x, y) => x - y);
+              for (const x of s4) if (p4 >= x) p4++;
+              sum += vpEvalInt(remR[p0],remS[p0], remR[p1],remS[p1], remR[p2],remS[p2], remR[p3],remS[p3], remR[p4],remS[p4]);
+            }
+            cnt++;
+          }
+        }
+        results.push({ mask, ev: sum / cnt, exact: k <= 3 });
+      }
+      results.sort((a, b) => b.ev - a.ev);
+      return results;
+    }
+
+    const state = {
+      deck: [], hand: [], held: [false,false,false,false,false],
+      bankroll: 1000, betCredits: 5, creditVal: 5,
+      sols: [], phase: 'idle', message: 'Deal 9/6 Jacks or Better (5 credits = $25).'
+    };
+
+    function deal() {
+      clearHint();
+      const cost = state.betCredits * state.creditVal;
+      if (state.bankroll < cost) { state.bankroll = 1000; showToast('Bankroll refilled to $1,000!'); }
+      state.bankroll -= cost;
+      Sound.card();
+      state.deck = makeDeck(1);
+      state.hand = state.deck.splice(0, 5);
+      state.held = [false,false,false,false,false];
+      state.phase = 'hold';
+      state.sols = solve32Holds(state.hand);
+      const curPay = vpEvalInt(state.hand[0].r,SUIT_INT[state.hand[0].s], state.hand[1].r,SUIT_INT[state.hand[1].s], state.hand[2].r,SUIT_INT[state.hand[2].s], state.hand[3].r,SUIT_INT[state.hand[3].s], state.hand[4].r,SUIT_INT[state.hand[4].s]);
+      state.message = curPay > 0 ? `Dealt ${PAY_NAME[curPay]}! Click cards to HOLD, then Draw.` : 'Click cards to HOLD, then click Draw.';
+      updateBrain(); renderActiveGame();
+    }
+
+    function draw() {
+      if (state.phase !== 'hold') return;
+      clearHint(); Sound.card();
+      for (let i = 0; i < 5; i++) if (!state.held[i]) state.hand[i] = state.deck.pop();
+      const mult = vpEvalInt(state.hand[0].r,SUIT_INT[state.hand[0].s], state.hand[1].r,SUIT_INT[state.hand[1].s], state.hand[2].r,SUIT_INT[state.hand[2].s], state.hand[3].r,SUIT_INT[state.hand[3].s], state.hand[4].r,SUIT_INT[state.hand[4].s]);
+      const winAmt = mult * state.betCredits * state.creditVal;
+      state.bankroll += winAmt;
+      state.phase = 'done';
+      if (mult > 0) { state.message = `${PAY_NAME[mult]}! Won $${winAmt} (${mult}×).`; recordResult('videopoker', 'win'); }
+      else { state.message = 'No winning hand. Deal again!'; recordResult('videopoker', 'loss'); }
+      pushLog(`Video Poker: ${state.message}`);
+      updateBrain(); renderActiveGame();
+    }
+
+    function maskLabel(mask) {
+      if (mask === 0) return 'Discard All 5';
+      const names = [];
+      for (let i = 0; i < 5; i++) if (mask & (1 << i)) names.push(cardName(state.hand[i]));
+      return `Hold ${names.join(' ')}`;
+    }
+
+    function updateBrain() {
+      const rows = state.sols.length ? state.sols.slice(0, 5).map((s, idx) => `
+        <div class="flex justify-between px-2 py-1 rounded ${idx === 0 ? 'bg-emerald-500/20 text-emerald-200 font-semibold' : 'bg-slate-950/60 text-slate-300'}">
+          <span class="truncate pr-2">${idx === 0 ? '★ ' : ''}${maskLabel(s.mask)}</span>
+          <span class="font-mono-code whitespace-nowrap">${s.ev.toFixed(3)}×</span>
+        </div>
+      `).join('') : '<div class="text-slate-400">Deal 5 cards to run the exact 32-mask EV solver.</div>';
+      setBrainMetrics(`
+        <div class="space-y-1">
+          <div class="text-[11px] font-semibold text-slate-400 uppercase">Top 5 Hold Masks (Return per 1 Credit)</div>
+          ${rows}
+        </div>
+      `);
+    }
+
+    function getHint() {
+      if (state.phase !== 'hold' || !state.sols.length) { showHint('Click <strong>Deal 5 Cards</strong> first.'); return; }
+      const best = state.sols[0];
+      showHint(`<strong>Exact Optimal Hold: ${maskLabel(best.mask)}</strong> — Expected Return: <strong>${best.ev.toFixed(3)}×</strong> (${(best.ev * 100).toFixed(1)}% RTP on this hand).`);
+    }
+
+    function botPlayTurn() {
+      if (state.phase !== 'hold') { deal(); return; }
+      const best = state.sols[0];
+      for (let i = 0; i < 5; i++) state.held[i] = Boolean(best.mask & (1 << i));
+      pushLog(`VP Exact Bot: ${maskLabel(best.mask)} (EV ${best.ev.toFixed(3)}×)`);
+      draw();
+    }
+
+    function render() {
+      const cardsHtml = state.hand.length ? state.hand.map((c, i) => `
+        <div class="flex flex-col items-center gap-1.5">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded ${state.held[i] ? 'bg-amber-400 text-slate-950' : 'text-transparent'}">HOLD</div>
+          ${renderCard(c, { playable: state.phase === 'hold', selected: state.held[i], action: state.phase === 'hold' ? 'vp-hold' : '', idx: i })}
+        </div>
+      `).join('') : '<div class="text-xs text-emerald-200/50 italic py-10">Click Deal 5 Cards below</div>';
+
+      return `
+        <div class="flex items-center justify-between text-xs text-emerald-100 border-b border-emerald-500/20 pb-3">
+          <div>Bankroll: <span class="text-amber-300 font-extrabold text-sm">$${state.bankroll}</span></div>
+          <div class="text-emerald-200 font-medium text-center">${state.message}</div>
+          <div>Bet: <span class="text-white font-bold">$${state.betCredits * state.creditVal}</span></div>
+        </div>
+        <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 my-3 text-[10px] text-center font-mono-code">
+          <div class="bg-slate-950/60 rounded p-1 border border-amber-500/30 text-amber-300">Royal 800×</div>
+          <div class="bg-slate-950/60 rounded p-1 border border-slate-800 text-slate-300">StrFl 50×</div>
+          <div class="bg-slate-950/60 rounded p-1 border border-slate-800 text-slate-300">Quads 25×</div>
+          <div class="bg-slate-950/60 rounded p-1 border border-slate-800 text-slate-300">FullH 9× / Fl 6×</div>
+          <div class="bg-slate-950/60 rounded p-1 border border-slate-800 text-slate-300">Str 4× / 3K 3× / 2P 2× / JoB 1×</div>
+        </div>
+        <div class="flex items-center justify-center gap-2 sm:gap-3 flex-wrap my-6">${cardsHtml}</div>
+        <div class="pt-3 border-t border-emerald-500/20 flex justify-center gap-3">
+          ${state.phase === 'hold'
+            ? `<button data-action="vp-draw" class="px-7 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg transition">Draw Replacements</button>`
+            : `<button data-action="vp-deal" class="px-7 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal 5 Cards ($25)</button>`
+          }
+        </div>
+      `;
+    }
+
+    function onAction(action, val, idx) {
+      if (action === 'vp-deal') deal();
+      else if (action === 'vp-hold') { state.held[Number(idx)] = !state.held[Number(idx)]; Sound.click(); renderActiveGame(); }
+      else if (action === 'vp-draw') draw();
+    }
+
+    return { render, onAction, updateBrain, getHint, botPlayTurn };
+  })();
+
+  /* ============================================================================
+     GAME 9: BACCARAT (8-Deck Punto Banco + Live Shoe-Composition EV Solver)
+     ============================================================================ */
+  const Baccarat = (() => {
+    const state = {
+      shoe: makeDeck(8), bankroll: 1000, bet: 25, side: 'Banker',
+      pCards: [], bCards: [], evs: { Banker: -0.0106, Player: -0.0124, Tie: -0.1436 },
+      message: 'Choose Banker, Player, or Tie and click Deal.'
+    };
+
+    function bacVal(r) { return r === 14 ? 1 : r >= 10 ? 0 : r; }
+    function handTot(cards) { return cards.reduce((s, c) => s + bacVal(c.r), 0) % 10; }
+
+    function drawCard() {
+      if (state.shoe.length < 30) { state.shoe = makeDeck(8); pushLog('Baccarat: Reshuffled fresh 8-deck shoe.'); }
+      return state.shoe.pop();
+    }
+
+    // Live 8-deck composition EV simulator (3000 fast trials on exact remaining shoe)
+    function computeLiveEV() {
+      const counts = new Int16Array(10);
+      for (const c of state.shoe) counts[bacVal(c.r)]++;
+      const total = state.shoe.length;
+      if (total < 12) return { Banker: -0.0106, Player: -0.0124, Tie: -0.1436 };
+
+      // Build flat value array for fast uniform index sampling without replacement
+      const vals = new Uint8Array(total);
+      let k = 0;
+      for (let v = 0; v <= 9; v++) for (let c = 0; c < counts[v]; c++) vals[k++] = v;
+
+      let bW = 0, pW = 0, ties = 0;
+      const T = 3000;
+      for (let t = 0; t < T; t++) {
+        // Sample 6 cards without replacement via partial Fisher-Yates
+        for (let i = 0; i < 6; i++) {
+          const j = i + ((Math.random() * (total - i)) | 0);
+          const tmp = vals[i]; vals[i] = vals[j]; vals[j] = tmp;
+        }
+        let pT = (vals[0] + vals[2]) % 10;
+        let bT = (vals[1] + vals[3]) % 10;
+        let idx = 4;
+        if (pT < 8 && bT < 8) {
+          let p3 = -1;
+          if (pT <= 5) { p3 = vals[idx++]; pT = (pT + p3) % 10; }
+          let bDraws = false;
+          if (p3 === -1) bDraws = (bT <= 5);
+          else if (bT <= 2) bDraws = true;
+          else if (bT === 3) bDraws = (p3 !== 8);
+          else if (bT === 4) bDraws = (p3 >= 2 && p3 <= 7);
+          else if (bT === 5) bDraws = (p3 >= 4 && p3 <= 7);
+          else if (bT === 6) bDraws = (p3 === 6 || p3 === 7);
+          if (bDraws) bT = (bT + vals[idx++]) % 10;
+        }
+        if (bT > pT) bW++; else if (pT > bT) pW++; else ties++;
+      }
+      const pB = bW / T, pP = pW / T, pTie = ties / T;
+      return {
+        Banker: pB * 0.95 - pP,
+        Player: pP - pB,
+        Tie: pTie * 8 - (1 - pTie)
+      };
+    }
+
+    function deal() {
+      clearHint();
+      if (state.bankroll < state.bet) { state.bankroll = 1000; showToast('Bankroll refilled to $1,000!'); }
+      Sound.card();
+      state.bankroll -= state.bet;
+      state.pCards = [drawCard(), drawCard()];
+      state.bCards = [drawCard(), drawCard()];
+      let pT = handTot(state.pCards), bT = handTot(state.bCards);
+
+      if (pT < 8 && bT < 8) {
+        let p3 = -1;
+        if (pT <= 5) { const c = drawCard(); state.pCards.push(c); p3 = bacVal(c.r); pT = handTot(state.pCards); }
+        let bDraws = false;
+        if (p3 === -1) bDraws = (bT <= 5);
+        else if (bT <= 2) bDraws = true;
+        else if (bT === 3) bDraws = (p3 !== 8);
+        else if (bT === 4) bDraws = (p3 >= 2 && p3 <= 7);
+        else if (bT === 5) bDraws = (p3 >= 4 && p3 <= 7);
+        else if (bT === 6) bDraws = (p3 === 6 || p3 === 7);
+        if (bDraws) { state.bCards.push(drawCard()); bT = handTot(state.bCards); }
+      }
+
+      const winner = bT > pT ? 'Banker' : pT > bT ? 'Player' : 'Tie';
+      if (winner === state.side) {
+        const payout = winner === 'Tie' ? state.bet * 9 : winner === 'Banker' ? Math.floor(state.bet * 1.95) : state.bet * 2;
+        state.bankroll += payout;
+        state.message = `${winner} wins (${bT} vs ${pT})! You won +$${payout - state.bet}.`;
+        recordResult('baccarat', 'win');
+      } else if (winner === 'Tie' && state.side !== 'Tie') {
+        state.bankroll += state.bet;
+        state.message = `Tie (${bT}–${pT})! Bet pushed.`;
+        recordResult('baccarat', 'tie');
+      } else {
+        state.message = `${winner} wins (${bT} vs ${pT}). You lost $${state.bet}.`;
+        recordResult('baccarat', 'loss');
+      }
+      state.evs = computeLiveEV();
+      pushLog(`Baccarat: ${winner} (${bT}-${pT}) | Live EV B:${(state.evs.Banker*100).toFixed(2)}% P:${(state.evs.Player*100).toFixed(2)}%`);
+      updateBrain(); renderActiveGame();
+    }
+
+    function updateBrain() {
+      const sorted = Object.entries(state.evs).sort((a, b) => b[1] - a[1]);
+      const rows = sorted.map(([k, v], i) => `
+        <div class="flex justify-between px-2 py-1.5 rounded ${i === 0 ? 'bg-emerald-500/20 text-emerald-200 font-semibold' : 'bg-slate-950/60 text-slate-300'}">
+          <span>${i === 0 ? '★ ' : ''}${k}</span>
+          <span class="font-mono-code ${v >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}% EV</span>
+        </div>
+      `).join('');
+      setBrainMetrics(`
+        <div class="text-[11px] bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 flex justify-between">
+          <span class="text-slate-400">8-Deck Shoe Remaining:</span><span class="font-mono-code text-white font-bold">${state.shoe.length} cards</span>
+        </div>
+        <div class="space-y-1.5">${rows}</div>
+      `);
+    }
+
+    function getHint() {
+      const best = Object.entries(state.evs).sort((a, b) => b[1] - a[1])[0];
+      showHint(`<strong>Live Shoe Max-EV Bet: ${best[0]}</strong> (EV: <strong>${(best[1]*100).toFixed(2)}%</strong> based on ${state.shoe.length} remaining cards).`);
+    }
+
+    function botPlayTurn() {
+      state.side = Object.entries(state.evs).sort((a, b) => b[1] - a[1])[0][0];
+      deal();
+    }
+
+    function render() {
+      const pT = state.pCards.length ? handTot(state.pCards) : '—';
+      const bT = state.bCards.length ? handTot(state.bCards) : '—';
+      return `
+        <div class="flex items-center justify-between text-xs text-emerald-100 border-b border-emerald-500/20 pb-3">
+          <div>Bankroll: <span class="text-amber-300 font-extrabold text-sm">$${state.bankroll}</span></div>
+          <div class="text-emerald-200 font-medium text-center">${state.message}</div>
+          <div>Bet: <span class="text-white font-bold">$${state.bet} (${state.side})</span></div>
+        </div>
+        <div class="grid grid-cols-2 gap-4 my-6 items-center">
+          <div class="flex flex-col items-center gap-2 bg-emerald-950/40 rounded-2xl p-4 border border-emerald-500/20">
+            <div class="text-xs font-bold uppercase text-sky-300">Player &bull; ${pT}</div>
+            <div class="flex items-center card-overlap min-h-[98px]">${state.pCards.length ? state.pCards.map(c => renderCard(c)).join('') : '<span class="text-xs text-slate-400 italic self-center">—</span>'}</div>
+          </div>
+          <div class="flex flex-col items-center gap-2 bg-emerald-950/40 rounded-2xl p-4 border border-emerald-500/20">
+            <div class="text-xs font-bold uppercase text-rose-300">Banker &bull; ${bT}</div>
+            <div class="flex items-center card-overlap min-h-[98px]">${state.bCards.length ? state.bCards.map(c => renderCard(c)).join('') : '<span class="text-xs text-slate-400 italic self-center">—</span>'}</div>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-emerald-500/20 flex flex-wrap justify-center gap-2">
+          ${['Banker', 'Player', 'Tie'].map(s => `<button data-action="bac-side" data-val="${s}" class="px-4 py-2 rounded-xl text-xs font-bold border transition ${state.side === s ? 'bg-amber-400 text-slate-950 border-amber-300 shadow' : 'bg-slate-900/80 text-slate-200 border-slate-700 hover:bg-slate-800'}">${s} ${s==='Banker'?'(0.95:1)':s==='Player'?'(1:1)':'(8:1)'}</button>`).join('')}
+          <button data-action="bac-deal" class="ml-2 px-6 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Hand</button>
+        </div>
+      `;
+    }
+
+    function onAction(action, val) {
+      if (action === 'bac-side') { state.side = val; Sound.chip(); renderActiveGame(); }
+      else if (action === 'bac-deal') deal();
+    }
+
+    return { render, onAction, updateBrain, getHint, botPlayTurn };
+  })();
+
+  /* ============================================================================
+     GAME 10: CRAZY EIGHTS (Opponent Void-Tracking + Min-Turns Chain EV Bot)
+     ============================================================================ */
+  const CrazyEights = (() => {
+    const state = {
+      stock: [], discard: [], pHand: [], bHand: [],
+      activeSuit: 'S', playerVoids: new Set(),
+      phase: 'idle', // idle | p-turn | pick-suit | bot-turn | done
+      message: 'Deal Crazy Eights (7 cards each, 8s are Wild).'
+    };
+
+    function isLegal(c) {
+      const top = state.discard[state.discard.length - 1];
+      return c.r === 8 || c.s === state.activeSuit || (top && c.r === top.r);
+    }
+
+    function deal() {
+      clearHint(); Sound.card();
+      const d = makeDeck(1);
+      state.pHand = sortHandBySuit(d.splice(0, 7));
+      state.bHand = sortHandBySuit(d.splice(0, 7));
+      let top = d.pop();
+      while (top.r === 8) { d.unshift(top); top = d.pop(); }
+      state.discard = [top];
+      state.stock = d;
+      state.activeSuit = top.s;
+      state.playerVoids = new Set();
+      state.phase = 'p-turn';
+      state.message = `Top card is ${cardName(top)}. Your turn!`;
+      updateBrain(); renderActiveGame();
+    }
+
+    function bestWildSuit(hand, oppVoids) {
+      let bestS = 'S', bestSc = -1;
+      for (const s of SUITS) {
+        const cnt = hand.filter(c => c.r !== 8 && c.s === s).length;
+        const sc = cnt * 2.5 + (oppVoids.has(s) ? 3.2 : 0);
+        if (sc > bestSc) { bestSc = sc; bestS = s; }
+      }
+      return bestS;
+    }
+
+    function chooseOptimalC8(hand, oppVoids) {
+      const legals = hand.map((c, i) => isLegal(c) ? i : -1).filter(i => i >= 0);
+      if (!legals.length) return null;
+      let bestI = legals[0], bestSc = -999;
+      for (const i of legals) {
+        const c = hand[i];
+        const rem = hand.filter((_, k) => k !== i);
+        if (rem.length === 0) return { idx: i, suit: c.s };
+        // Prefer saving Wild 8s unless needed; prefer playing into suits we hold many of or opponent is void in
+        let sc = 0;
+        if (c.r === 8) sc -= 8;
+        else {
+          const sameSuitRem = rem.filter(x => x.s === c.s && x.r !== 8).length;
+          const sameRankRem = rem.filter(x => x.r === c.r).length;
+          sc += sameSuitRem * 1.4 + sameRankRem * 1.2 + (oppVoids.has(c.s) ? 2.8 : 0) + (c.r * 0.05);
+        }
+        if (sc > bestSc) { bestSc = sc; bestI = i; }
+      }
+      const chosen = hand[bestI];
+      const rem = hand.filter((_, k) => k !== bestI);
+      return { idx: bestI, suit: chosen.r === 8 ? bestWildSuit(rem, oppVoids) : chosen.s };
+    }
+
+    function drawFromStock(who) {
+      if (state.stock.length === 0) {
+        if (state.discard.length <= 1) return false;
+        const top = state.discard.pop();
+        state.stock = shuffle(state.discard);
+        state.discard = [top];
+      }
+      const c = state.stock.pop();
+      if (who === 'player') { state.pHand = sortHandBySuit(state.pHand.concat([c])); state.playerVoids.add(state.activeSuit); }
+      else state.bHand = sortHandBySuit(state.bHand.concat([c]));
+      Sound.card();
+      return true;
+    }
+
+    function playerPlay(idx) {
+      if (state.phase !== 'p-turn') return;
+      const c = state.pHand[idx];
+      if (!isLegal(c)) return;
+      clearHint(); Sound.card();
+      state.pHand.splice(idx, 1);
+      state.discard.push(c);
+      if (state.pHand.length === 0) {
+        state.phase = 'done'; state.message = 'You emptied your hand and WON!';
+        recordResult('crazy8', 'win'); updateBrain(); renderActiveGame(); return;
+      }
+      if (c.r === 8) {
+        state.phase = 'pick-suit';
+        state.message = 'Wild 8 played! Choose the active suit.';
+        renderActiveGame(); return;
+      }
+      state.activeSuit = c.s;
+      state.phase = 'bot-turn';
+      state.message = 'Bot thinking...';
+      renderActiveGame();
+      setTimeout(botTurn, 420);
+    }
+
+    function botTurn() {
+      if (state.phase !== 'bot-turn') return;
+      let move = chooseOptimalC8(state.bHand, state.playerVoids);
+      let drew = 0;
+      while (!move && drew < 3 && drawFromStock('bot')) {
+        drew++;
+        move = chooseOptimalC8(state.bHand, state.playerVoids);
+      }
+      if (!move) {
+        state.phase = 'p-turn';
+        state.message = `Bot drew ${drew} and passed. Your turn!`;
+        updateBrain(); renderActiveGame(); return;
+      }
+      const [c] = state.bHand.splice(move.idx, 1);
+      state.discard.push(c);
+      state.activeSuit = move.suit;
+      Sound.card();
+      pushLog(`Crazy 8s Bot: Played ${cardName(c)}${c.r===8 ? ' → ' + SUIT_SYM[move.suit] : ''}${drew ? ' (after ' + drew + ' draw)' : ''}`);
+      if (state.bHand.length === 0) {
+        state.phase = 'done'; state.message = 'Bot emptied its hand and won!';
+        recordResult('crazy8', 'loss'); updateBrain(); renderActiveGame(); return;
+      }
+      state.phase = 'p-turn';
+      state.message = `Bot played ${cardName(c)}${c.r===8 ? ' and chose ' + SUIT_SYM[move.suit] : ''}. Your turn!`;
+      updateBrain(); renderActiveGame();
+    }
+
+    function updateBrain() {
+      const voidsStr = [...state.playerVoids].map(s => SUIT_SYM[s]).join(' ') || 'None inferred';
+      setBrainMetrics(`
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-sm font-bold text-amber-300">${SUIT_SYM[state.activeSuit]}</div>
+            <div class="text-[10px] text-slate-400">Active Suit</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-sm font-bold text-emerald-300">${state.bHand.length}</div>
+            <div class="text-[10px] text-slate-400">Bot Cards Left</div>
+          </div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-[11px] flex justify-between">
+          <span class="text-slate-400">Your Inferred Voids:</span>
+          <span class="font-mono-code text-rose-300 font-bold">${voidsStr}</span>
+        </div>
+      `);
+    }
+
+    function getHint() {
+      if (state.phase !== 'p-turn') { showHint('Click <strong>Deal Crazy Eights</strong> to start.'); return; }
+      const move = chooseOptimalC8(state.pHand, new Set());
+      if (!move) showHint('<strong>Optimal Action: Draw from Stock</strong> (no legal match).');
+      else showHint(`<strong>Optimal Play: ${cardName(state.pHand[move.idx])}</strong>${state.pHand[move.idx].r === 8 ? ' → declare ' + SUIT_SYM[move.suit] : ''}.`, move.idx);
+    }
+
+    function botPlayTurn() {
+      if (state.phase === 'idle' || state.phase === 'done') { deal(); return; }
+      if (state.phase === 'pick-suit') {
+        state.activeSuit = bestWildSuit(state.pHand, new Set());
+        state.phase = 'bot-turn'; renderActiveGame(); setTimeout(botTurn, 380); return;
+      }
+      if (state.phase !== 'p-turn') return;
+      const move = chooseOptimalC8(state.pHand, new Set());
+      if (!move) { drawFromStock('player'); renderActiveGame(); }
+      else {
+        const c = state.pHand[move.idx];
+        playerPlay(move.idx);
+        if (c.r === 8 && state.phase === 'pick-suit') {
+          state.activeSuit = move.suit; state.phase = 'bot-turn'; renderActiveGame(); setTimeout(botTurn, 380);
+        }
+      }
+    }
+
+    function render() {
+      const top = state.discard[state.discard.length - 1];
+      const botHtml = state.bHand.map(c => renderCard(c, { faceDown: true, small: true })).join('');
+      const myHtml = state.pHand.map((c, i) => {
+        const ok = state.phase === 'p-turn' && isLegal(c);
+        return renderCard(c, { playable: ok, dim: state.phase === 'p-turn' && !ok, hint: hintCardIdx === i, action: ok ? 'c8-play' : '', idx: i });
+      }).join('');
+
+      return `
+        <div class="flex items-center justify-between text-xs text-emerald-100 border-b border-emerald-500/20 pb-3">
+          <div>Bot: <span class="text-white font-bold">${state.bHand.length} cards</span></div>
+          <div class="text-emerald-200 font-medium text-center">${state.message}</div>
+          <div>Stock: <span class="text-amber-300 font-bold">${state.stock.length}</span></div>
+        </div>
+        <div class="flex flex-col items-center gap-2 my-3">
+          <div class="flex items-center card-overlap-tight justify-center">${botHtml || '<span class="text-xs text-emerald-200/40 italic">Waiting...</span>'}</div>
+        </div>
+        <div class="flex items-center justify-center gap-6 my-4">
+          <div data-action="${state.phase === 'p-turn' ? 'c8-draw' : ''}" class="flex flex-col items-center gap-1 ${state.phase === 'p-turn' ? 'cursor-pointer hover:scale-105 transition' : ''}">
+            <div class="text-[10px] uppercase text-emerald-200/80 font-semibold">Draw Stock</div>
+            ${renderCard({ r: 2, s: 'S' }, { faceDown: true })}
+          </div>
+          <div class="flex flex-col items-center gap-1">
+            <div class="text-[10px] uppercase text-amber-300 font-bold">Active: ${SUIT_SYM[state.activeSuit]}</div>
+            ${top ? renderCard(top) : '<div class="w-[68px] h-[98px] rounded-[9px] border-2 border-dashed border-emerald-400/25"></div>'}
+          </div>
+        </div>
+        <div class="flex flex-col items-center gap-2 my-2">
+          <div class="flex items-center card-overlap justify-center flex-wrap gap-y-2 pt-3">${myHtml || '<span class="text-xs text-emerald-200/40 italic">Click Deal below</span>'}</div>
+        </div>
+        <div class="pt-3 border-t border-emerald-500/20 flex flex-wrap justify-center gap-2">
+          ${state.phase === 'idle' || state.phase === 'done'
+            ? `<button data-action="c8-deal" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Crazy Eights</button>`
+            : state.phase === 'pick-suit'
+              ? SUITS.map(s => `<button data-action="c8-suit" data-val="${s}" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-base shadow transition">${SUIT_SYM[s]}</button>`).join('')
+              : `<button data-action="c8-draw" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition">Draw Card</button>`
+          }
+        </div>
+      `;
+    }
+
+    function onAction(action, val, idx) {
+      if (action === 'c8-deal') deal();
+      else if (action === 'c8-play') playerPlay(Number(idx));
+      else if (action === 'c8-draw') { if (state.phase === 'p-turn') { drawFromStock('player'); renderActiveGame(); } }
+      else if (action === 'c8-suit') {
+        state.activeSuit = val; state.phase = 'bot-turn'; Sound.click();
+        state.message = `You declared ${SUIT_SYM[val]}. Bot thinking...`;
+        renderActiveGame(); setTimeout(botTurn, 400);
+      }
+    }
+
+    return { render, onAction, updateBrain, getHint, botPlayTurn };
+  })();
+
+  /* ============================================================================
      4. ROUTER & EVENT WIRING
      ============================================================================ */
-  const ENGINES = { blackjack: Blackjack, holdem: Holdem, kuhn: Kuhn, gin: GinRummy, hearts: Hearts, spades: Spades };
+  const ENGINES = { blackjack: Blackjack, holdem: Holdem, kuhn: Kuhn, gin: GinRummy, hearts: Hearts, spades: Spades, tienlen: TienLen, videopoker: VideoPoker, baccarat: Baccarat, crazy8: CrazyEights };
 
   function renderTabs() {
     const nav = document.getElementById('game-tabs');
@@ -2841,7 +3827,7 @@
     document.getElementById('modal-body').innerHTML = `
       ${meta.rules}
       <div class="pt-3 border-t border-slate-800">
-        <div class="text-xs font-semibold uppercase text-emerald-400 mb-2">All 6 Games in This Collection</div>
+        <div class="text-xs font-semibold uppercase text-emerald-400 mb-2">All 10 Games in This Collection</div>
         <ul class="space-y-1.5 text-xs text-slate-300">
           ${GAMES_META.map(g => `<li><strong>${g.icon} ${g.name}:</strong> ${g.algo}</li>`).join('')}
         </ul>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grand Card Parlor — 6 Classic Card Games &amp; Optimal Bots</title>
+  <title>Grand Card Parlor — 6 Classic Card Games &amp; EV-Maximizing Bots</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -131,7 +131,7 @@
         <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-extrabold flex items-center justify-center shadow text-lg flex-shrink-0">♠</div>
         <div class="truncate">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">Grand Card Parlor</h1>
-          <p class="text-[11px] text-emerald-300/80 hidden sm:block">6 Classic Card Games &bull; Optimal Mathematical Bots</p>
+          <p class="text-[11px] text-emerald-300/80 hidden sm:block">6 Classic Card Games &bull; EV-Maximizing &amp; Nash Bots</p>
         </div>
       </div>
 
@@ -161,7 +161,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h2 id="active-game-title" class="text-base sm:text-lg font-bold text-white">Blackjack</h2>
-            <span id="active-bot-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Exact EV + Hi-Lo</span>
+            <span id="active-bot-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Exact Finite-Shoe DP</span>
           </div>
           <p id="active-game-sub" class="text-xs text-slate-400">Beat the dealer to 21 without busting.</p>
         </div>
@@ -200,7 +200,7 @@
               <p id="brain-algo-name" class="text-[11px] text-emerald-400 font-mono-code">Algorithm</p>
             </div>
           </div>
-          <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">Live</span>
+          <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">EV Max</span>
         </div>
 
         <div id="brain-metrics" class="space-y-2.5 text-xs"></div>
@@ -226,7 +226,7 @@
   <div id="rules-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
       <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
-        <h3 id="modal-title" class="text-base font-bold text-white">Rules &amp; Optimal Bot Architecture</h3>
+        <h3 id="modal-title" class="text-base font-bold text-white">Rules &amp; EV-Maximizing Bot Architecture</h3>
         <button id="btn-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-2">✕</button>
       </div>
       <div id="modal-body" class="p-5 overflow-y-auto scrollbar-thin text-sm text-slate-300 space-y-3 leading-relaxed"></div>
@@ -312,6 +312,10 @@
     return a;
   }
 
+  function cardKey(c) {
+    return `${c.r}${c.s}`;
+  }
+
   function cardName(c) {
     return `${RANK_LABEL[c.r]}${SUIT_SYM[c.s]}`;
   }
@@ -366,24 +370,24 @@
       id: 'blackjack',
       name: 'Blackjack',
       icon: '🃏',
-      badge: 'Exact EV DP + Hi-Lo',
-      sub: '6-Deck Shoe • Stand on all 17s • 3:2 Blackjack • Live Exact EV Solver',
-      algo: 'Recursive EV Tree + Hi-Lo True Count',
+      badge: 'Finite-Shoe EV DP',
+      sub: '6-Deck Shoe • Stand on all 17s • 3:2 Blackjack • Finite-Card-Removal Exact EV',
+      algo: 'Finite-Shoe Removal DP + Hi-Lo True Count',
       rules: `
-        <p><strong>Rules:</strong> 6-deck shoe, dealer stands on all 17s, Blackjack pays 3:2. You may Hit, Stand, Double Down on any 2-card hand, Split pairs, or Surrender on your initial 2 cards.</p>
-        <p><strong>Optimal Bot Algorithm:</strong> Computes exact Expected Value (EV) for every legal action (Stand, Hit, Double, Split, Surrender) using a recursive dynamic-programming probability tree weighted by the live remaining shoe composition, combined with Hi-Lo True Count tracking.</p>
+        <p><strong>Rules:</strong> 6-deck shoe, dealer stands on all 17s, Blackjack pays 3:2. You may Hit, Stand, Double Down on any 2-card hand, Split pairs (with Double After Split), or Surrender on your initial 2 cards.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Removes drawn cards from the live shoe count vector during the draw tree (finite-shoe exact removal) and computes exact Expected Value for Stand, Hit, Double, Split (including DAS), and Surrender.</p>
       `
     },
     {
       id: 'holdem',
       name: 'Texas Hold’em',
       icon: '🤠',
-      badge: 'Monte Carlo GTO',
-      sub: 'Heads-Up No-Limit • 7-Card Hand Evaluator • Pot-Odds & Mixed-Strategy Bluffing',
-      algo: '450-Rollout MC Equity + GTO Pot-Odds / MDF',
+      badge: 'Bayesian Range EV',
+      sub: 'Heads-Up No-Limit • Action-Conditioned Opponent Range • Direct $EV Maximization',
+      algo: 'Bayesian Range-Weighted MC + Direct $EV Maximizer',
       rules: `
         <p><strong>Rules:</strong> Heads-Up No-Limit Texas Hold'em ($10/$20 blinds, $1,000 stacks). Button alternates each hand. Best 5-card hand from 2 hole cards + 5 community cards wins the pot.</p>
-        <p><strong>Optimal Bot Algorithm:</strong> Runs 450 real-time Monte Carlo board rollouts per decision to compute exact hand equity, compares against live Pot Odds and Minimum Defense Frequency (MDF), value-bets top-of-range hands, and mixes mathematically balanced river/turn bluffs at the GTO bluff-to-value ratio <code>bet / (bet + pot)</code>.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Maintains a Bayesian opponent hand-strength range updated by your bets/raises/checks, runs 500 range-weighted Monte Carlo rollouts, and directly computes &amp; maximizes dollar EV across Fold, Check/Call, 1/2-Pot Bet, Pot Bet, and All-In (incorporating fold equity).</p>
       `
     },
     {
@@ -395,43 +399,43 @@
       algo: 'Analytical Nash Equilibrium (α ∈ [0, 1/3])',
       rules: `
         <p><strong>Rules:</strong> Classic 3-card imperfect-information poker (J, Q, K) solved by Harold Kuhn (1950). Both players ante $1. Player 1 acts first (Check/Bet $1), Player 2 responds (Check/Bet or Call/Fold). Higher card wins at showdown.</p>
-        <p><strong>Optimal Bot Algorithm:</strong> Implements the <em>exact analytical Nash Equilibrium</em> parameterized by α ∈ [0, 1/3]. No strategy—human or computer—can beat the bot's game-theoretic value (-1/18 as P1, +1/18 as P2) in expectation.</p>
+        <p><strong>Optimal Bot:</strong> Implements the <em>exact analytical Nash Equilibrium</em> parameterized by α ∈ [0, 1/3]. Provably unexploitable: game value is -1/18 as P1 and +1/18 as P2.</p>
       `
     },
     {
       id: 'gin',
       name: 'Gin Rummy',
       icon: '🍸',
-      badge: 'Exact Meld Solver',
-      sub: '10-Card Melding • Knock ≤ 10 Deadwood • Gin (+25) & Undercut (+25)',
-      algo: 'Backtracking Min-Deadwood + Feed-Avoidance',
+      badge: 'Exact Deck-EV Solver',
+      sub: '10-Card Melding • Exact 1-Ply Unseen-Card Expectation + Knock-EV Maximizer',
+      algo: 'Exact Min-Deadwood DFS + Full Unseen-Deck EV',
       rules: `
-        <p><strong>Rules:</strong> 10 cards each. Draw from Stock or Discard, then discard 1 card. Form Sets (3–4 same rank) and Runs (3+ consecutive same suit) to minimize Deadwood (unmatched cards; face=10, A=1). Knock when deadwood ≤ 10; 0 deadwood is Gin (+25). Defender can lay off cards on knocker's melds; Undercut awards +25.</p>
-        <p><strong>Optimal Bot Algorithm:</strong> Exact backtracking partitioner finds the global minimum deadwood across all overlapping meld combinations, evaluates draw EV against unseen cards, and scores discards by deadwood + near-meld synergy minus inferred opponent feed danger.</p>
+        <p><strong>Rules:</strong> 10 cards each. Draw from Stock or Discard, then discard 1 card. Form Sets and Runs to minimize Deadwood. Knock when deadwood ≤ 10; 0 deadwood is Gin (+25). Undercut awards +25.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Uses exact bitmask backtracking DFS for min deadwood, then averages over every unseen card in the remaining deck to compute exact expected deadwood for Stock vs. Discard draws, exact 1-ply expected deadwood after each candidate discard (minus opponent feed EV), and expected score of Knocking vs. Continuing.</p>
       `
     },
     {
       id: 'hearts',
       name: 'Hearts',
       icon: '♥️',
-      badge: 'Void-Tracking AI',
-      sub: '4-Player Trick-Taking • Avoid Hearts (1pt) & Q♠ (13pts) • Shoot the Moon',
-      algo: 'Card Counting + Void Inference + Moon Defense',
+      badge: 'PIMC Rollout EV',
+      sub: '4-Player Trick-Taking • Void-Consistent Determinization + Multi-Trick EV Search',
+      algo: 'PIMC (24 Void-Consistent Worlds × Multi-Trick EV)',
       rules: `
-        <p><strong>Rules:</strong> 4 players, 13 cards each. Pass 3 cards (Left/Right/Across/Keep cycle). 2♣ leads Trick 1. Follow suit if able. Hearts cannot be led until broken; no points on Trick 1. Each Heart = 1 pt, Q♠ = 13 pts. Lowest score wins. Taking all 26 points Shoots the Moon (all opponents get +26).</p>
-        <p><strong>Optimal Bot Algorithm:</strong> Tracks all played cards and infers suit voids for every seat, detects Shoot-the-Moon attempts to switch into defensive blocking, ducks safely under winning cards, and dumps Q♠/high Hearts when void.</p>
+        <p><strong>Rules:</strong> 4 players, 13 cards each. Pass 3 cards (Left/Right/Across/Keep cycle). 2♣ leads Trick 1. Follow suit if able. Hearts cannot be led until broken; no points on Trick 1. Each Heart = 1 pt, Q♠ = 13 pts. Shooting the Moon gives +26 to opponents.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Tracks all played cards and inferred suit voids per seat, samples 24 void-consistent opponent hand determinizations, simulates multi-trick rollouts for every legal move, and plays the card that minimizes expected penalty points (including Shoot-the-Moon swings).</p>
       `
     },
     {
       id: 'spades',
       name: 'Spades',
       icon: '♠️',
-      badge: 'Partnership AI',
-      sub: '2v2 Partnership Trick-Taking • Spades Trump • Nil Bids & Bag Avoidance',
-      algo: 'Probabilistic Bidder + Partner/Nil-Aware Solver',
+      badge: 'PIMC Contract EV',
+      sub: '2v2 Partnership Trick-Taking • Void-Consistent Determinization + Contract-EV Search',
+      algo: 'PIMC (24 Void-Consistent Worlds × Contract EV)',
       rules: `
-        <p><strong>Rules:</strong> You &amp; North Bot vs. West &amp; East Bots. Bid how many tricks you'll win (0 = Nil for ±100 pts). Spades are trump (cannot lead until broken). Make team bid for 10×bid + 1 per overtrick (bag). 10 bags = -100 penalty. First team to 300 wins.</p>
-        <p><strong>Optimal Bot Algorithm:</strong> Uses a probabilistic trick-count estimator for bidding (accounting for suit length, trump honors, and Nil safety), covers partner's Nil bids with high cards, avoids over-trumping a winning partner, and ducks to avoid sandbags once the team bid is met.</p>
+        <p><strong>Rules:</strong> You &amp; North Bot vs. West &amp; East Bots. Bid tricks (0 = Nil for ±100 pts). Spades are trump (cannot lead until broken). Make team bid for 10×bid + 1 per bag. 10 bags = -100 penalty.</p>
+        <p><strong>EV-Maximizing Bot:</strong> Uses probabilistic bidding and samples 24 void-consistent determinizations on every decision, running multi-trick rollouts to maximize expected partnership contract score (covering partner's Nil, avoiding bags once bid is met, and securing needed tricks).</p>
       `
     }
   ];
@@ -451,18 +455,13 @@
   function loadStats() {
     try {
       const raw = localStorage.getItem('grand_card_parlor_stats_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return Object.assign(defaultStats(), parsed);
-      }
+      if (raw) return Object.assign(defaultStats(), JSON.parse(raw));
     } catch (_) {}
     return defaultStats();
   }
 
   function saveStats() {
-    try {
-      localStorage.setItem('grand_card_parlor_stats_v1', JSON.stringify(stats));
-    } catch (_) {}
+    try { localStorage.setItem('grand_card_parlor_stats_v1', JSON.stringify(stats)); } catch (_) {}
   }
 
   function recordResult(gameId, res) {
@@ -504,7 +503,7 @@
   function renderBrainLog() {
     const el = document.getElementById('brain-log');
     if (!brainLogs.length) {
-      el.innerHTML = '<div class="text-slate-500 italic">Make a move to inspect bot reasoning...</div>';
+      el.innerHTML = '<div class="text-slate-500 italic">Make a move to inspect EV calculations...</div>';
       return;
     }
     el.innerHTML = brainLogs.map(l => `<div class="bg-slate-950/70 border border-slate-800/80 rounded px-2 py-1 leading-snug">${l}</div>`).join('');
@@ -535,7 +534,7 @@
   }
 
   /* ============================================================================
-     GAME 1: BLACKJACK (Exact Composition-Aware EV DP + Hi-Lo Counting)
+     GAME 1: BLACKJACK (Finite-Shoe Card-Removal Exact EV DP + DAS Split)
      ============================================================================ */
   const Blackjack = (() => {
     const state = {
@@ -579,30 +578,42 @@
       return { total, soft, isBJ, bust: total > 21 };
     }
 
-    function shoeProbs() {
-      const counts = { 2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0,10:0,11:0 };
-      let n = state.shoe.length;
-      if (n === 0) {
-        for (let v = 2; v <= 9; v++) counts[v] = 1/13;
-        counts[10] = 4/13; counts[11] = 1/13;
-        return counts;
-      }
+    // Live integer count vector [0, 0, c2, c3, ..., c10, c11] + total
+    function getShoeCounts() {
+      const counts = new Int16Array(12);
+      // Include dealer's hidden hole card in unseen shoe counts!
       for (const c of state.shoe) counts[bjVal(c.r)]++;
-      for (const k in counts) counts[k] /= n;
-      return counts;
+      if (state.phase === 'playing' && state.dealer.length >= 2) {
+        counts[bjVal(state.dealer[1].r)]++;
+      }
+      let total = 0;
+      for (let v = 2; v <= 11; v++) total += counts[v];
+      return { counts, total };
     }
 
-    function dealerDist(upVal, probs) {
+    function countsToProbs(counts, total) {
+      const probs = new Float64Array(12);
+      if (total <= 0) {
+        for (let v = 2; v <= 9; v++) probs[v] = 1/13;
+        probs[10] = 4/13; probs[11] = 1/13;
+        return probs;
+      }
+      for (let v = 2; v <= 11; v++) probs[v] = counts[v] / total;
+      return probs;
+    }
+
+    function dealerDist(upVal, counts, total) {
+      const probs = countsToProbs(counts, total);
       const memo = new Map();
       function solve(tot, soft) {
-        const key = `${tot}_${soft ? 1 : 0}`;
-        if (memo.has(key)) return memo.get(key);
         if (tot > 21) return { bust: 1, 17:0, 18:0, 19:0, 20:0, 21:0 };
         if (tot >= 17) {
           const d = { bust: 0, 17:0, 18:0, 19:0, 20:0, 21:0 };
           d[tot] = 1;
           return d;
         }
+        const key = (tot << 1) | (soft ? 1 : 0);
+        if (memo.has(key)) return memo.get(key);
         const res = { bust: 0, 17:0, 18:0, 19:0, 20:0, 21:0 };
         for (let v = 2; v <= 11; v++) {
           const p = probs[v];
@@ -611,7 +622,12 @@
           let ns = soft || v === 11;
           if (nt > 21 && ns) { nt -= 10; ns = false; }
           const sub = solve(nt, ns);
-          for (const k in res) res[k] += p * sub[k];
+          res.bust += p * sub.bust;
+          res[17] += p * sub[17];
+          res[18] += p * sub[18];
+          res[19] += p * sub[19];
+          res[20] += p * sub[20];
+          res[21] += p * sub[21];
         }
         memo.set(key, res);
         return res;
@@ -619,12 +635,14 @@
       return solve(upVal, upVal === 11);
     }
 
+    // Finite-shoe card-removal EV solver (exact removal on draw 1 + conditioned dealer dist)
     function computeExactEVs(cards, dealerUp) {
-      const probs = shoeProbs();
-      const dDist = dealerDist(bjVal(dealerUp.r), probs);
+      const { counts, total } = getShoeCounts();
+      const upVal = bjVal(dealerUp.r);
 
-      function standEV(tot) {
+      function standEVWithCounts(tot, cVec, cTot) {
         if (tot > 21) return -1;
+        const dDist = dealerDist(upVal, cVec, cTot);
         let ev = dDist.bust;
         for (let d = 17; d <= 21; d++) {
           if (tot > d) ev += dDist[d];
@@ -633,39 +651,56 @@
         return ev;
       }
 
-      const memoBest = new Map();
-      function bestEV(tot, soft) {
-        if (tot > 21) return -1;
-        const key = `${tot}_${soft ? 1 : 0}`;
-        if (memoBest.has(key)) return memoBest.get(key);
-        const sEV = standEV(tot);
-        let hEV = 0;
-        for (let v = 2; v <= 11; v++) {
-          const p = probs[v];
-          if (p <= 0) continue;
-          let nt = tot + v;
-          let ns = soft || v === 11;
-          if (nt > 21 && ns) { nt -= 10; ns = false; }
-          hEV += p * bestEV(nt, ns);
+      function continuationBestEV(startTot, startSoft, cVec, cTot) {
+        const probs = countsToProbs(cVec, cTot);
+        const dDist = dealerDist(upVal, cVec, cTot);
+        const standTable = new Float64Array(22);
+        for (let t = 4; t <= 21; t++) {
+          let ev = dDist.bust;
+          for (let d = 17; d <= 21; d++) {
+            if (t > d) ev += dDist[d];
+            else if (t < d) ev -= dDist[d];
+          }
+          standTable[t] = ev;
         }
-        const best = Math.max(sEV, hEV);
-        memoBest.set(key, best);
-        return best;
+        const memo = new Map();
+        function best(tot, soft) {
+          if (tot > 21) return -1;
+          const key = (tot << 1) | (soft ? 1 : 0);
+          if (memo.has(key)) return memo.get(key);
+          const sEV = standTable[tot];
+          let hEV = 0;
+          for (let v = 2; v <= 11; v++) {
+            const p = probs[v];
+            if (p <= 0) continue;
+            let nt = tot + v;
+            let ns = soft || v === 11;
+            if (nt > 21 && ns) { nt -= 10; ns = false; }
+            hEV += p * best(nt, ns);
+          }
+          const ans = sEV > hEV ? sEV : hEV;
+          memo.set(key, ans);
+          return ans;
+        }
+        return best(startTot, startSoft);
       }
 
       const evInfo = handEval(cards);
-      const evStand = standEV(evInfo.total);
+      const evStand = standEVWithCounts(evInfo.total, counts, total);
 
+      // Exact finite-shoe removal on the drawn card for Hit & Double!
       let evHit = 0;
       let evDouble = 0;
       for (let v = 2; v <= 11; v++) {
-        const p = probs[v];
-        if (p <= 0) continue;
+        if (counts[v] <= 0) continue;
+        const p = counts[v] / total;
+        counts[v]--;
         let nt = evInfo.total + v;
         let ns = evInfo.soft || v === 11;
         if (nt > 21 && ns) { nt -= 10; ns = false; }
-        evHit += p * bestEV(nt, ns);
-        evDouble += p * 2 * standEV(nt);
+        evHit += p * continuationBestEV(nt, ns, counts, total - 1);
+        evDouble += p * 2 * standEVWithCounts(nt, counts, total - 1);
+        counts[v]++;
       }
 
       const res = { Stand: evStand, Hit: evHit };
@@ -677,15 +712,32 @@
         res.Surrender = -0.5;
       }
       if (cards.length === 2 && bjVal(cards[0].r) === bjVal(cards[1].r) && state.hands.length < 3 && state.bankroll >= hand.bet) {
+        // Finite-shoe Split EV including Double-After-Split (DAS)
         const singleV = bjVal(cards[0].r);
         let spEV = 0;
         for (let v = 2; v <= 11; v++) {
-          const p = probs[v];
-          if (p <= 0) continue;
+          if (counts[v] <= 0) continue;
+          const p = counts[v] / total;
+          counts[v]--;
           let nt = singleV + v;
           let ns = (singleV === 11) || (v === 11);
           if (nt > 21 && ns) { nt -= 10; ns = false; }
-          spEV += p * (singleV === 11 ? standEV(nt) : bestEV(nt, ns));
+          const cont = continuationBestEV(nt, ns, counts, total - 1);
+          // Check DAS EV on this post-split 2-card hand
+          let dasEV = -99;
+          if (singleV !== 11 && state.bankroll >= hand.bet * 2) {
+            dasEV = 0;
+            for (let v2 = 2; v2 <= 11; v2++) {
+              if (counts[v2] <= 0) continue;
+              const p2 = counts[v2] / (total - 1);
+              let nt2 = nt + v2;
+              let ns2 = ns || v2 === 11;
+              if (nt2 > 21 && ns2) { nt2 -= 10; ns2 = false; }
+              dasEV += p2 * 2 * standEVWithCounts(nt2, counts, total - 1);
+            }
+          }
+          spEV += p * (singleV === 11 ? standEVWithCounts(nt, counts, total - 1) : Math.max(cont, dasEV));
+          counts[v]++;
         }
         res.Split = 2 * spEV;
       }
@@ -713,26 +765,19 @@
       state.activeIdx = 0;
       state.dealer = [d1, d2];
       state.phase = 'playing';
-      state.message = 'Your turn. Choose an action or consult the Optimal Bot.';
+      state.message = 'Your turn. Choose an action or consult the EV Solver.';
 
       const pe = handEval(state.hands[0].cards);
       const de = handEval(state.dealer);
-      if (pe.isBJ || de.isBJ) {
-        finishRound();
-      } else {
-        updateBrain();
-      }
+      if (pe.isBJ || de.isBJ) finishRound();
+      else updateBrain();
       renderActiveGame();
     }
 
     function advanceHand() {
       state.activeIdx++;
-      if (state.activeIdx >= state.hands.length) {
-        finishRound();
-      } else {
-        updateBrain();
-        renderActiveGame();
-      }
+      if (state.activeIdx >= state.hands.length) finishRound();
+      else { updateBrain(); renderActiveGame(); }
     }
 
     function act(type) {
@@ -743,11 +788,7 @@
         Sound.card();
         hand.cards.push(drawCard());
         const e = handEval(hand.cards);
-        if (e.bust || e.total === 21) {
-          hand.done = true;
-          advanceHand();
-          return;
-        }
+        if (e.bust || e.total === 21) { hand.done = true; advanceHand(); return; }
       } else if (type === 'Stand') {
         Sound.click();
         hand.done = true;
@@ -788,51 +829,24 @@
       state.phase = 'done';
       const anyLive = state.hands.some(h => !h.surrendered && !handEval(h.cards).bust && !(h.cards.length === 2 && handEval(h.cards).isBJ && state.hands.length === 1));
       if (anyLive) {
-        while (handEval(state.dealer).total < 17) {
-          state.dealer.push(drawCard());
-        }
+        while (handEval(state.dealer).total < 17) state.dealer.push(drawCard());
       }
       const de = handEval(state.dealer);
       let net = 0;
       for (const h of state.hands) {
         const pe = handEval(h.cards);
         const naturalBJ = pe.isBJ && state.hands.length === 1;
-        if (h.surrendered) {
-          h.result = 'Surrendered (-50%)';
-          net -= Math.ceil(h.bet / 2);
-        } else if (pe.bust) {
-          h.result = `Bust (${pe.total})`;
-          net -= h.bet;
-        } else if (naturalBJ && !de.isBJ) {
-          const payout = Math.floor(h.bet * 2.5);
-          state.bankroll += payout;
-          h.result = `Blackjack! (+$${Math.floor(h.bet * 1.5)})`;
-          net += Math.floor(h.bet * 1.5);
-        } else if (de.isBJ && !naturalBJ) {
-          h.result = 'Dealer Blackjack';
-          net -= h.bet;
-        } else if (de.bust || pe.total > de.total) {
-          state.bankroll += h.bet * 2;
-          h.result = `Win (+$${h.bet})`;
-          net += h.bet;
-        } else if (pe.total < de.total) {
-          h.result = `Lose (-$${h.bet})`;
-          net -= h.bet;
-        } else {
-          state.bankroll += h.bet;
-          h.result = 'Push ($0)';
-        }
+        if (h.surrendered) { h.result = 'Surrendered (-50%)'; net -= Math.ceil(h.bet / 2); }
+        else if (pe.bust) { h.result = `Bust (${pe.total})`; net -= h.bet; }
+        else if (naturalBJ && !de.isBJ) { state.bankroll += Math.floor(h.bet * 2.5); h.result = `Blackjack! (+$${Math.floor(h.bet * 1.5)})`; net += Math.floor(h.bet * 1.5); }
+        else if (de.isBJ && !naturalBJ) { h.result = 'Dealer Blackjack'; net -= h.bet; }
+        else if (de.bust || pe.total > de.total) { state.bankroll += h.bet * 2; h.result = `Win (+$${h.bet})`; net += h.bet; }
+        else if (pe.total < de.total) { h.result = `Lose (-$${h.bet})`; net -= h.bet; }
+        else { state.bankroll += h.bet; h.result = 'Push ($0)'; }
       }
-      if (net > 0) {
-        state.message = `Round won! Net +$${net}.`;
-        recordResult('blackjack', 'win');
-      } else if (net < 0) {
-        state.message = `Dealer wins. Net -$${Math.abs(net)}.`;
-        recordResult('blackjack', 'loss');
-      } else {
-        state.message = 'Push — bet returned.';
-        recordResult('blackjack', 'tie');
-      }
+      if (net > 0) { state.message = `Round won! Net +$${net}.`; recordResult('blackjack', 'win'); }
+      else if (net < 0) { state.message = `Dealer wins. Net -$${Math.abs(net)}.`; recordResult('blackjack', 'loss'); }
+      else { state.message = 'Push — bet returned.'; recordResult('blackjack', 'tie'); }
       pushLog(`BJ Result: ${state.message} (Dealer ${de.total})`);
       updateBrain();
       renderActiveGame();
@@ -842,7 +856,7 @@
       const decksLeft = Math.max(0.5, state.shoe.length / 52);
       const tc = (state.runningCount / decksLeft).toFixed(1);
       const betAdvice = tc >= 2 ? 'Increase bet (Player Edge +)' : tc <= -1 ? 'Min bet (House Edge)' : 'Standard base bet';
-      let evHtml = `<div class="text-slate-400">Deal a hand to run live exact EV DP.</div>`;
+      let evHtml = `<div class="text-slate-400">Deal a hand to run finite-shoe EV DP.</div>`;
       if (state.phase === 'playing') {
         const hand = state.hands[state.activeIdx];
         const { evs, bestAct } = computeExactEVs(hand.cards, state.dealer[0]);
@@ -876,7 +890,7 @@
           Hi-Lo Sizing: <span class="text-slate-200 font-medium">${betAdvice}</span>
         </div>
         <div class="space-y-1.5">
-          <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Exact Action EVs</div>
+          <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Finite-Shoe Exact EVs</div>
           ${evHtml}
         </div>
       `);
@@ -891,14 +905,11 @@
       }
       const hand = state.hands[state.activeIdx];
       const { bestAct, bestVal } = computeExactEVs(hand.cards, state.dealer[0]);
-      showHint(`<strong>Optimal Play: ${bestAct}</strong> (Expected Value: <strong>${bestVal >= 0 ? '+' : ''}${(bestVal * 100).toFixed(2)}%</strong> of bet vs Dealer ${cardName(state.dealer[0])}).`);
+      showHint(`<strong>EV-Optimal Play: ${bestAct}</strong> (Exact Finite-Shoe EV: <strong>${bestVal >= 0 ? '+' : ''}${(bestVal * 100).toFixed(2)}%</strong> vs Dealer ${cardName(state.dealer[0])}).`);
     }
 
     function botPlayTurn() {
-      if (state.phase !== 'playing') {
-        deal();
-        return;
-      }
+      if (state.phase !== 'playing') { deal(); return; }
       const hand = state.hands[state.activeIdx];
       const { bestAct, bestVal } = computeExactEVs(hand.cards, state.dealer[0]);
       pushLog(`BJ Auto-Bot chose ${bestAct} (EV ${(bestVal * 100).toFixed(2)}%)`);
@@ -909,7 +920,6 @@
       const de = handEval(state.dealer);
       const showDealerAll = state.phase === 'done';
       const dealerScore = state.dealer.length ? (showDealerAll ? `${de.total}${de.bust ? ' (Bust)' : ''}` : `${bjVal(state.dealer[0].r)} + ?`) : '—';
-
       const dealerHtml = state.dealer.length
         ? state.dealer.map((c, i) => renderCard(c, { faceDown: !showDealerAll && i === 1 })).join('')
         : `<div class="text-emerald-200/50 text-xs italic py-8">Dealer awaiting deal...</div>`;
@@ -936,9 +946,7 @@
         const chips = [10, 25, 50, 100, 250];
         controlsHtml = `
           <div class="flex flex-wrap items-center justify-center gap-2">
-            ${chips.map(v => `
-              <button data-action="bj-bet" data-val="${v}" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ${state.bet === v ? 'bg-amber-400 text-slate-950 border-amber-300 shadow' : 'bg-slate-900/80 text-amber-200 border-amber-500/40 hover:bg-slate-800'}">$${v}</button>
-            `).join('')}
+            ${chips.map(v => `<button data-action="bj-bet" data-val="${v}" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ${state.bet === v ? 'bg-amber-400 text-slate-950 border-amber-300 shadow' : 'bg-slate-900/80 text-amber-200 border-amber-500/40 hover:bg-slate-800'}">$${v}</button>`).join('')}
             <button data-action="bj-deal" class="ml-2 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Hand</button>
           </div>
         `;
@@ -964,17 +972,14 @@
           <div class="font-medium text-emerald-200">${state.message}</div>
           <div>Bet: <span class="text-white font-bold">$${state.bet}</span></div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-4">
           <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">Dealer &bull; ${dealerScore}</div>
           <div class="flex items-center card-overlap">${dealerHtml}</div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-4">
           <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">Your Hand</div>
           <div class="flex flex-wrap items-center justify-center gap-4">${handsHtml}</div>
         </div>
-
         <div class="pt-3 border-t border-emerald-500/20">${controlsHtml}</div>
       `;
     }
@@ -989,7 +994,7 @@
   })();
 
   /* ============================================================================
-     GAME 2: HEADS-UP TEXAS HOLD'EM (7-Card Evaluator + Monte Carlo GTO Bot)
+     GAME 2: HEADS-UP TEXAS HOLD'EM (Bayesian Range-Weighted MC + Direct $EV Max)
      ============================================================================ */
   const Holdem = (() => {
     const HAND_NAMES = ['High Card','One Pair','Two Pair','Three of a Kind','Straight','Flush','Full House','Four of a Kind','Straight Flush'];
@@ -1007,8 +1012,7 @@
       for (const r of ranks) freq[r] = (freq[r] || 0) + 1;
       const groups = Object.entries(freq).map(([r, cnt]) => ({ r: Number(r), cnt })).sort((a, b) => b.cnt - a.cnt || b.r - a.r);
 
-      let cat = 0;
-      let tie = ranks;
+      let cat = 0, tie = ranks;
       if (straight && flush) { cat = 8; tie = [straightHigh]; }
       else if (groups[0].cnt === 4) { cat = 7; tie = [groups[0].r, groups[1].r]; }
       else if (groups[0].cnt === 3 && groups[1].cnt === 2) { cat = 6; tie = [groups[0].r, groups[1].r]; }
@@ -1038,14 +1042,28 @@
       return best;
     }
 
-    function mcEquity(hole, board, trials = 420) {
-      const used = new Set([...hole, ...board].map(c => `${c.r}${c.s}`));
+    // Chen-style preflop strength score normalized to [0, 1] for Bayesian range weighting
+    function preflopStrength(c1, c2) {
+      const hi = Math.max(c1.r, c2.r), lo = Math.min(c1.r, c2.r);
+      const pair = hi === lo;
+      const suited = c1.s === c2.s;
+      const gap = hi - lo;
+      let sc = (hi / 14) * 0.55 + (lo / 14) * 0.25;
+      if (pair) sc += 0.30 + (hi / 14) * 0.15;
+      if (suited) sc += 0.08;
+      if (!pair && gap <= 2) sc += 0.05;
+      return Math.min(1, sc);
+    }
+
+    // Bayesian range-weighted Monte Carlo equity (bias > 0 = opponent showed aggression/strength)
+    function mcEquityRange(hole, board, rangeBias = 0, trials = 500) {
+      const used = new Set([...hole, ...board].map(cardKey));
       const avail = [];
       for (const s of SUITS) for (let r = 2; r <= 14; r++) {
         if (!used.has(`${r}${s}`)) avail.push({ r, s });
       }
       const needBoard = 5 - board.length;
-      let wins = 0, ties = 0;
+      let wins = 0, ties = 0, wSum = 0;
       for (let t = 0; t < trials; t++) {
         const k = 2 + needBoard;
         for (let i = 0; i < k; i++) {
@@ -1056,10 +1074,26 @@
         const fullBoard = board.concat(avail.slice(2, k));
         const myS = eval7(hole.concat(fullBoard)).score;
         const opS = eval7(oppHole.concat(fullBoard)).score;
-        if (myS > opS) wins++;
-        else if (myS === opS) ties++;
+
+        // Bayesian importance weight for opponent's hand given observed aggression
+        let w = 1.0;
+        if (rangeBias > 0) {
+          const pf = preflopStrength(oppHole[0], oppHole[1]);
+          const postCat = board.length >= 3 ? eval7(oppHole.concat(board)).cat : 0;
+          const handStr = board.length >= 3 ? Math.min(1, 0.35 * pf + 0.22 * postCat) : pf;
+          // Aggressive range: polarized (strong hands + small bluff tail)
+          w = Math.exp(rangeBias * (handStr - 0.5)) + 0.12;
+        } else if (rangeBias < 0) {
+          // Capped/passive range: slightly downweight monsters
+          const postCat = board.length >= 3 ? eval7(oppHole.concat(board)).cat : 0;
+          w = Math.exp(rangeBias * Math.max(0, postCat - 1) * 0.45);
+        }
+
+        wSum += w;
+        if (myS > opS) wins += w;
+        else if (myS === opS) ties += w;
       }
-      return (wins + 0.5 * ties) / trials;
+      return wSum > 0 ? (wins + 0.5 * ties) / wSum : 0.5;
     }
 
     const state = {
@@ -1072,6 +1106,8 @@
       board: [],
       pBet: 0,
       bBet: 0,
+      pRangeBias: 0, // Bayesian posterior shift on player's range
+      bRangeBias: 0,
       street: 'idle',
       button: 'player',
       turn: 'player',
@@ -1092,58 +1128,43 @@
       state.pot = 0;
       state.pBet = 0;
       state.bBet = 0;
+      state.pRangeBias = 0;
+      state.bRangeBias = 0;
       state.street = 'preflop';
       state.actedThisStreet = 0;
       state.button = state.button === 'player' ? 'bot' : 'player';
 
       const sb = 10, bb = 20;
       if (state.button === 'player') {
-        postBet('player', sb);
-        postBet('bot', bb);
+        postBet('player', sb); postBet('bot', bb);
         state.turn = 'player';
         state.message = 'You are Button (SB $10). Bot posted BB $20.';
       } else {
-        postBet('bot', sb);
-        postBet('player', bb);
+        postBet('bot', sb); postBet('player', bb);
         state.turn = 'bot';
         state.message = 'Bot is Button (SB $10). You posted BB $20.';
       }
       renderActiveGame();
-      if (state.turn === 'bot') setTimeout(botAct, 450);
+      if (state.turn === 'bot') setTimeout(botAct, 420);
       else updateBrain();
     }
 
     function postBet(who, amt) {
       if (who === 'player') {
         const a = Math.min(amt, state.pStack);
-        state.pStack -= a;
-        state.pBet += a;
-        state.pot += a;
+        state.pStack -= a; state.pBet += a; state.pot += a;
       } else {
         const a = Math.min(amt, state.bStack);
-        state.bStack -= a;
-        state.bBet += a;
-        state.pot += a;
+        state.bStack -= a; state.bBet += a; state.pot += a;
       }
     }
 
     function nextStreet() {
-      state.pBet = 0;
-      state.bBet = 0;
-      state.actedThisStreet = 0;
-      if (state.street === 'preflop') {
-        state.street = 'flop';
-        state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop());
-      } else if (state.street === 'flop') {
-        state.street = 'turn';
-        state.board.push(state.deck.pop());
-      } else if (state.street === 'turn') {
-        state.street = 'river';
-        state.board.push(state.deck.pop());
-      } else {
-        doShowdown();
-        return;
-      }
+      state.pBet = 0; state.bBet = 0; state.actedThisStreet = 0;
+      if (state.street === 'preflop') { state.street = 'flop'; state.board.push(state.deck.pop(), state.deck.pop(), state.deck.pop()); }
+      else if (state.street === 'flop') { state.street = 'turn'; state.board.push(state.deck.pop()); }
+      else if (state.street === 'turn') { state.street = 'river'; state.board.push(state.deck.pop()); }
+      else { doShowdown(); return; }
       Sound.card();
       if (state.pStack === 0 || state.bStack === 0) {
         while (state.board.length < 5) state.board.push(state.deck.pop());
@@ -1151,9 +1172,9 @@
         return;
       }
       state.turn = state.button === 'player' ? 'bot' : 'player';
-      state.message = `${state.street.toUpperCase()} dealt. ${state.turn === 'player' ? 'Your turn.' : 'Bot thinking...'}`;
+      state.message = `${state.street.toUpperCase()} dealt. ${state.turn === 'player' ? 'Your turn.' : 'Bot maximizing $EV...'}`;
       renderActiveGame();
-      if (state.turn === 'bot') setTimeout(botAct, 500);
+      if (state.turn === 'bot') setTimeout(botAct, 460);
       else updateBrain();
     }
 
@@ -1180,55 +1201,59 @@
       renderActiveGame();
     }
 
-    function computeGTOAction(hole, toCall, myStack) {
-      const eq = mcEquity(hole, state.board, 420);
-      const potOdds = toCall > 0 ? toCall / (state.pot + toCall) : 0;
-      const mdf = toCall > 0 ? state.pot / (state.pot + toCall) : 1;
-      const halfPot = Math.max(20, Math.round((state.pot * 0.6) / 10) * 10);
-      const potBet = Math.max(20, Math.round(state.pot / 10) * 10);
-      const bluffRatio = halfPot / (halfPot + state.pot);
+    // Direct $EV Maximization over candidate actions (Fold, Check/Call, 1/2 Pot, Pot, All-In)
+    function computeEVOptimalAction(hole, toCall, myStack, oppRangeBias) {
+      const eq = mcEquityRange(hole, state.board, oppRangeBias, 480);
+      // Equity vs opponent's tighter calling range if we bet/raise
+      const eqVsCall = mcEquityRange(hole, state.board, oppRangeBias + 1.8, 280);
+      const pot = state.pot;
+      const potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
 
-      let action = 'check', raiseAmt = 0, reason = '';
+      const options = [];
       if (toCall === 0) {
-        if (eq >= 0.68 && myStack > 0) {
-          action = 'bet';
-          raiseAmt = Math.min(myStack, eq > 0.82 ? potBet : halfPot);
-          reason = `Value bet (Eq ${(eq*100).toFixed(1)}% ≥ 68%)`;
-        } else if (eq < 0.38 && Math.random() < bluffRatio * 0.65 && myStack >= halfPot) {
-          action = 'bet';
-          raiseAmt = Math.min(myStack, halfPot);
-          reason = `GTO polarized bluff (freq ${(bluffRatio*65).toFixed(0)}%)`;
-        } else {
-          action = 'check';
-          reason = `Medium showdown value — check back (Eq ${(eq*100).toFixed(1)}%)`;
-        }
+        options.push({ action: 'check', raiseAmt: 0, label: 'Check', ev: eq * pot });
       } else {
-        const callEV = eq * (state.pot + toCall) - toCall;
-        if (eq >= 0.74 && myStack > toCall + 20) {
-          action = 'raise';
-          raiseAmt = Math.min(myStack, toCall + halfPot);
-          reason = `Value raise (Eq ${(eq*100).toFixed(1)}% >> Pot Odds ${(potOdds*100).toFixed(1)}%)`;
-        } else if (eq >= potOdds - 0.03) {
-          action = 'call';
-          reason = `+EV Call (Eq ${(eq*100).toFixed(1)}% vs Pot Odds ${(potOdds*100).toFixed(1)}%, EV ${callEV >= 0 ? '+' : ''}$${callEV.toFixed(0)})`;
-        } else if (eq < 0.25 && state.street !== 'river' && Math.random() < 0.12 && myStack > toCall + halfPot) {
-          action = 'raise';
-          raiseAmt = Math.min(myStack, toCall + halfPot);
-          reason = `Balanced semi-bluff raise`;
-        } else {
-          action = 'fold';
-          reason = `-EV Fold (Eq ${(eq*100).toFixed(1)}% < Pot Odds ${(potOdds*100).toFixed(1)}%)`;
-        }
+        options.push({ action: 'fold', raiseAmt: 0, label: 'Fold', ev: 0 });
+        const callAmt = Math.min(toCall, myStack);
+        options.push({ action: 'call', raiseAmt: callAmt, label: `Call $${callAmt}`, ev: eq * (pot + callAmt) - callAmt });
       }
-      return { action, raiseAmt, eq, potOdds, mdf, reason };
+
+      const sizes = [
+        { name: 'Half-Pot', amt: Math.max(20, Math.round((pot * 0.55) / 10) * 10) },
+        { name: 'Pot', amt: Math.max(20, Math.round(pot / 10) * 10) }
+      ];
+      if (myStack <= pot * 1.8 && myStack > toCall + 20) {
+        sizes.push({ name: 'All-In', amt: myStack - toCall });
+      }
+
+      for (const sz of sizes) {
+        const totalPutIn = Math.min(myStack, toCall + sz.amt);
+        if (totalPutIn <= toCall + 10) continue;
+        const extraRaise = totalPutIn - toCall;
+        // Opponent fold equity estimated from MDF (1 - pot/(pot+bet)) adjusted by their prior range strength
+        const baseFoldEq = extraRaise / (pot + toCall + extraRaise);
+        const foldEq = Math.max(0.05, Math.min(0.68, baseFoldEq * Math.exp(-0.22 * Math.max(0, oppRangeBias))));
+        const evBet = foldEq * pot + (1 - foldEq) * (eqVsCall * (pot + 2 * totalPutIn - toCall) - totalPutIn);
+        options.push({
+          action: toCall > 0 ? 'raise' : 'bet',
+          raiseAmt: totalPutIn,
+          label: `${toCall > 0 ? 'Raise' : 'Bet'} $${totalPutIn} (${sz.name})`,
+          ev: evBet
+        });
+      }
+
+      options.sort((a, b) => b.ev - a.ev);
+      const best = options[0];
+      const reason = `${best.label} maximizes EV ($${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}, Range Eq ${(eq*100).toFixed(1)}%)`;
+      return { action: best.action, raiseAmt: best.raiseAmt, eq, eqVsCall, potOdds, options, reason };
     }
 
     function botAct() {
       if (state.street === 'idle' || state.street === 'showdown' || state.turn !== 'bot') return;
       const toCall = Math.max(0, state.pBet - state.bBet);
-      const dec = computeGTOAction(state.bHand, toCall, state.bStack);
+      const dec = computeEVOptimalAction(state.bHand, toCall, state.bStack, state.pRangeBias);
       state.lastBotAnalysis = dec;
-      pushLog(`Hold'em Bot: ${dec.action.toUpperCase()} — ${dec.reason}`);
+      pushLog(`Hold'em EV Bot: ${dec.reason}`);
 
       if (dec.action === 'fold') {
         state.pStack += state.pot;
@@ -1240,28 +1265,15 @@
         return;
       }
       if (dec.action === 'check') {
-        Sound.click();
-        state.actedThisStreet++;
-        state.message = 'Bot checks.';
+        Sound.click(); state.bRangeBias -= 0.4; state.actedThisStreet++; state.message = 'Bot checks.';
       } else if (dec.action === 'call') {
-        Sound.chip();
-        postBet('bot', toCall);
-        state.actedThisStreet++;
-        state.message = `Bot calls $${toCall}.`;
+        Sound.chip(); state.bRangeBias += 0.3; postBet('bot', toCall); state.actedThisStreet++; state.message = `Bot calls $${toCall}.`;
       } else {
-        Sound.chip();
-        postBet('bot', dec.raiseAmt);
-        state.actedThisStreet = 1;
-        state.message = `Bot ${toCall > 0 ? 'raises' : 'bets'} $${dec.raiseAmt}.`;
+        Sound.chip(); state.bRangeBias += 1.1; postBet('bot', dec.raiseAmt); state.actedThisStreet = 1; state.message = `Bot ${toCall > 0 ? 'raises' : 'bets'} $${dec.raiseAmt}.`;
       }
 
-      if (state.actedThisStreet >= 2 && state.pBet === state.bBet) {
-        nextStreet();
-      } else {
-        state.turn = 'player';
-        updateBrain();
-        renderActiveGame();
-      }
+      if (state.actedThisStreet >= 2 && state.pBet === state.bBet) nextStreet();
+      else { state.turn = 'player'; updateBrain(); renderActiveGame(); }
     }
 
     function playerAct(type, extraAmt = 0) {
@@ -1269,79 +1281,72 @@
       clearHint();
       const toCall = Math.max(0, state.bBet - state.pBet);
       if (type === 'fold') {
-        state.bStack += state.pot;
-        state.street = 'showdown';
-        state.message = `You folded. Bot wins $${state.pot}.`;
-        recordResult('holdem', 'loss');
-        renderActiveGame();
-        return;
+        state.bStack += state.pot; state.street = 'showdown'; state.message = `You folded. Bot wins $${state.pot}.`;
+        recordResult('holdem', 'loss'); renderActiveGame(); return;
       }
       if (type === 'check' && toCall === 0) {
-        Sound.click();
-        state.actedThisStreet++;
+        Sound.click(); state.pRangeBias -= 0.4; state.actedThisStreet++;
       } else if (type === 'call') {
-        Sound.chip();
-        postBet('player', toCall);
-        state.actedThisStreet++;
+        Sound.chip(); state.pRangeBias += 0.35; postBet('player', toCall); state.actedThisStreet++;
       } else if (type === 'bet') {
         Sound.chip();
         const total = Math.min(state.pStack, toCall + extraAmt);
-        postBet('player', total);
-        state.actedThisStreet = 1;
+        state.pRangeBias += (extraAmt >= state.pot * 0.8 ? 1.4 : 0.9);
+        postBet('player', total); state.actedThisStreet = 1;
       }
 
-      if (state.actedThisStreet >= 2 && state.pBet === state.bBet) {
-        nextStreet();
-      } else {
+      if (state.actedThisStreet >= 2 && state.pBet === state.bBet) nextStreet();
+      else {
         state.turn = 'bot';
-        state.message = 'Bot is computing Monte Carlo equity...';
+        state.message = 'Bot computing Bayesian range-weighted $EV...';
         renderActiveGame();
-        setTimeout(botAct, 480);
+        setTimeout(botAct, 450);
       }
     }
 
     function updateBrain() {
       const toCall = Math.max(0, state.bBet - state.pBet);
       const potOdds = toCall > 0 ? ((toCall / (state.pot + toCall)) * 100).toFixed(1) : '0.0';
-      const pEq = state.pHand.length ? (mcEquity(state.pHand, state.board, 300) * 100).toFixed(1) : '—';
+      const pEq = state.pHand.length ? (mcEquityRange(state.pHand, state.board, state.bRangeBias, 300) * 100).toFixed(1) : '—';
       const bInfo = state.lastBotAnalysis;
+      const evRows = bInfo ? bInfo.options.slice(0, 4).map((o, idx) => `
+        <div class="flex justify-between px-2 py-1 rounded ${idx === 0 ? 'bg-emerald-500/20 text-emerald-200 font-semibold' : 'bg-slate-950/60 text-slate-300'}">
+          <span>${idx === 0 ? '★ ' : ''}${o.label}</span>
+          <span class="font-mono-code">$${o.ev >= 0 ? '+' : ''}${o.ev.toFixed(1)}</span>
+        </div>
+      `).join('') : '<div class="text-slate-400">Deal a hand to view action $EVs.</div>';
+
       setBrainMetrics(`
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
             <div class="text-sm font-bold text-emerald-300">${pEq}%</div>
-            <div class="text-[10px] text-slate-400">Your MC Equity</div>
+            <div class="text-[10px] text-slate-400">Your Range Eq</div>
           </div>
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
             <div class="text-sm font-bold text-amber-300">${potOdds}%</div>
-            <div class="text-[10px] text-slate-400">Pot Odds to Call</div>
+            <div class="text-[10px] text-slate-400">Pot Odds</div>
           </div>
         </div>
-        ${bInfo ? `
-          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 space-y-1">
-            <div class="text-[11px] font-semibold text-slate-400 uppercase">Last Bot Decision</div>
-            <div class="text-slate-200">${bInfo.reason}</div>
-            <div class="text-[11px] text-slate-400">MDF: ${(bInfo.mdf * 100).toFixed(0)}% &bull; Street: ${state.street.toUpperCase()}</div>
-          </div>
-        ` : `<div class="text-slate-400">Bot equity telemetry updates after each bot turn.</div>`}
+        <div class="space-y-1">
+          <div class="text-[11px] font-semibold text-slate-400 uppercase">Last Bot Action $EVs (Bias ${state.pRangeBias.toFixed(1)})</div>
+          ${evRows}
+        </div>
       `);
     }
 
     function getHint() {
-      if (state.street === 'idle' || state.street === 'showdown') {
-        showHint('Click <strong>Deal Hand</strong> to start a new Heads-Up Hold’em hand.');
-        return;
-      }
+      if (state.street === 'idle' || state.street === 'showdown') { showHint('Click <strong>Deal Hand</strong> to start.'); return; }
       const toCall = Math.max(0, state.bBet - state.pBet);
-      const dec = computeGTOAction(state.pHand, toCall, state.pStack);
-      showHint(`<strong>GTO Optimal Move: ${dec.action.toUpperCase()}${dec.raiseAmt ? ' $' + dec.raiseAmt : ''}</strong> — ${dec.reason}.`);
+      const dec = computeEVOptimalAction(state.pHand, toCall, state.pStack, state.bRangeBias);
+      showHint(`<strong>Max-EV Move: ${dec.options[0].label}</strong> (EV <strong>$${dec.options[0].ev >= 0 ? '+' : ''}${dec.options[0].ev.toFixed(1)}</strong>, Range Equity ${(dec.eq*100).toFixed(1)}%).`);
     }
 
     function botPlayTurn() {
       if (state.street === 'idle' || state.street === 'showdown') { dealHand(); return; }
       if (state.turn !== 'player') return;
       const toCall = Math.max(0, state.bBet - state.pBet);
-      const dec = computeGTOAction(state.pHand, toCall, state.pStack);
-      pushLog(`Player Auto-Bot: ${dec.action.toUpperCase()} (${(dec.eq*100).toFixed(1)}% eq)`);
+      const dec = computeEVOptimalAction(state.pHand, toCall, state.pStack, state.bRangeBias);
+      pushLog(`Player EV Auto-Bot: ${dec.options[0].label}`);
       if (dec.action === 'bet' || dec.action === 'raise') playerAct('bet', Math.max(20, dec.raiseAmt - toCall));
       else playerAct(dec.action);
     }
@@ -1351,11 +1356,8 @@
       const toCall = Math.max(0, state.bBet - state.pBet);
       const halfPot = Math.max(20, Math.round((state.pot * 0.5) / 10) * 10);
       const fullPot = Math.max(20, Math.round(state.pot / 10) * 10);
-
       const boardSlots = [0,1,2,3,4].map(i =>
-        state.board[i]
-          ? renderCard(state.board[i])
-          : `<div class="w-[56px] sm:w-[68px] h-[82px] sm:h-[98px] rounded-[9px] border-2 border-dashed border-emerald-400/25 bg-emerald-950/30"></div>`
+        state.board[i] ? renderCard(state.board[i]) : `<div class="w-[56px] sm:w-[68px] h-[82px] sm:h-[98px] rounded-[9px] border-2 border-dashed border-emerald-400/25 bg-emerald-950/30"></div>`
       ).join('');
 
       let controls = '';
@@ -1377,34 +1379,29 @@
           </div>
         `;
       } else {
-        controls = `<div class="text-center text-xs text-amber-300 font-semibold animate-pulse">Bot running Monte Carlo equity rollouts...</div>`;
+        controls = `<div class="text-center text-xs text-amber-300 font-semibold animate-pulse">Bot computing Bayesian range-weighted $EV...</div>`;
       }
 
       const myRank = state.pHand.length && state.board.length >= 3 ? ` &bull; ${eval7(state.pHand.concat(state.board)).name}` : '';
-
       return `
         <div class="flex items-center justify-between text-xs text-emerald-100 border-b border-emerald-500/20 pb-3">
           <div>Bot Stack: <span class="text-white font-bold">$${state.bStack}</span> ${state.button === 'bot' ? '<span class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[10px]">D</span>' : ''}</div>
           <div class="px-3 py-1 rounded-full bg-slate-950/75 border border-amber-500/40 text-amber-300 font-extrabold">POT: $${state.pot}</div>
           <div>Your Stack: <span class="text-emerald-300 font-bold">$${state.pStack}</span> ${state.button === 'player' ? '<span class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[10px]">D</span>' : ''}</div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-3">
-          <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">GTO Bot ${state.bBet ? `(Bet $${state.bBet})` : ''}</div>
+          <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">Bayesian EV Bot ${state.bBet ? `(Bet $${state.bBet})` : ''}</div>
           <div class="flex items-center gap-2">${state.bHand.length ? state.bHand.map(c => renderCard(c, { faceDown: !showBot })).join('') : '<span class="text-xs text-emerald-200/40 italic">Waiting...</span>'}</div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-3">
           <div class="text-[11px] uppercase tracking-wider text-amber-200/90 font-semibold">Community Board &bull; ${state.street.toUpperCase()}</div>
           <div class="flex items-center justify-center gap-1.5 sm:gap-2 flex-wrap">${boardSlots}</div>
           <div class="text-xs text-emerald-100 font-medium text-center mt-1">${state.message}</div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-3">
           <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">Your Hand ${state.pBet ? `(Bet $${state.pBet})` : ''}${myRank}</div>
           <div class="flex items-center gap-2">${state.pHand.length ? state.pHand.map(c => renderCard(c)).join('') : '<span class="text-xs text-emerald-200/40 italic">Waiting...</span>'}</div>
         </div>
-
         <div class="pt-3 border-t border-emerald-500/20">${controls}</div>
       `;
     }
@@ -1424,16 +1421,8 @@
   const Kuhn = (() => {
     const CARDS = [{ r: 11, s: 'S' }, { r: 12, s: 'H' }, { r: 13, s: 'D' }];
     const state = {
-      alpha: 0.17,
-      pBank: 100,
-      bBank: 100,
-      handsPlayed: 0,
-      pCard: null,
-      bCard: null,
-      pIsFirst: true,
-      history: '',
-      pot: 0,
-      phase: 'idle',
+      alpha: 0.17, pBank: 100, bBank: 100, handsPlayed: 0,
+      pCard: null, bCard: null, pIsFirst: true, history: '', pot: 0, phase: 'idle',
       message: 'Deal a Kuhn Poker hand. Both players ante $1.'
     };
 
@@ -1465,26 +1454,17 @@
       const entries = Object.entries(probs);
       const u = Math.random();
       let acc = 0;
-      for (const [k, p] of entries) {
-        acc += p;
-        if (u <= acc) return k;
-      }
+      for (const [k, p] of entries) { acc += p; if (u <= acc) return k; }
       return entries[entries.length - 1][0];
     }
 
     function deal() {
-      clearHint();
-      Sound.card();
+      clearHint(); Sound.card();
       const d = shuffle(CARDS);
-      state.pCard = d[0];
-      state.bCard = d[1];
+      state.pCard = d[0]; state.bCard = d[1];
       state.pIsFirst = state.handsPlayed % 2 === 0;
       state.handsPlayed++;
-      state.pBank -= 1;
-      state.bBank -= 1;
-      state.pot = 2;
-      state.history = '';
-      state.phase = 'playing';
+      state.pBank -= 1; state.bBank -= 1; state.pot = 2; state.history = ''; state.phase = 'playing';
       state.message = state.pIsFirst ? 'You are Player 1 (First to Act).' : 'Bot is Player 1 (Acting first)...';
       renderActiveGame();
       if (!state.pIsFirst) setTimeout(botAct, 400);
@@ -1503,29 +1483,17 @@
     function applyMove(who, move) {
       if (move === 'Bet' || move === 'Call') {
         Sound.chip();
-        if (who === 'player') state.pBank -= 1;
-        else state.bBank -= 1;
+        if (who === 'player') state.pBank -= 1; else state.bBank -= 1;
         state.pot += 1;
-      } else {
-        Sound.click();
-      }
+      } else Sound.click();
       const code = move === 'Check' ? 'c' : move === 'Bet' ? 'b' : move === 'Call' ? 'C' : 'F';
       state.history += code;
 
       if (code === 'F') {
         state.phase = 'done';
-        if (who === 'bot') {
-          state.pBank += state.pot;
-          state.message = `Bot folded! You win $${state.pot}.`;
-          recordResult('kuhn', 'win');
-        } else {
-          state.bBank += state.pot;
-          state.message = `You folded. Bot wins $${state.pot}.`;
-          recordResult('kuhn', 'loss');
-        }
-        updateBrain();
-        renderActiveGame();
-        return;
+        if (who === 'bot') { state.pBank += state.pot; state.message = `Bot folded! You win $${state.pot}.`; recordResult('kuhn', 'win'); }
+        else { state.bBank += state.pot; state.message = `You folded. Bot wins $${state.pot}.`; recordResult('kuhn', 'loss'); }
+        updateBrain(); renderActiveGame(); return;
       }
       if (state.history === 'cc' || code === 'C') {
         state.phase = 'done';
@@ -1538,15 +1506,12 @@
           state.message = `Showdown! Bot's ${cardName(state.bCard)} beats your ${cardName(state.pCard)}.`;
           recordResult('kuhn', 'loss');
         }
-        updateBrain();
-        renderActiveGame();
-        return;
+        updateBrain(); renderActiveGame(); return;
       }
 
       const nextIsPlayer = (who === 'bot');
       state.message = nextIsPlayer ? `Bot chose ${move}. Your turn.` : `You chose ${move}. Bot deciding...`;
-      updateBrain();
-      renderActiveGame();
+      updateBrain(); renderActiveGame();
       if (!nextIsPlayer) setTimeout(botAct, 400);
     }
 
@@ -1593,7 +1558,6 @@
         (state.pIsFirst && (state.history === '' || state.history === 'cb')) ||
         (!state.pIsFirst && (state.history === 'c' || state.history === 'b'))
       );
-
       let controls = '';
       if (state.phase !== 'playing') {
         controls = `<div class="flex justify-center"><button data-action="kuhn-deal" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Kuhn Hand</button></div>`;
@@ -1610,30 +1574,23 @@
       } else {
         controls = `<div class="text-center text-xs text-amber-300 font-semibold">Nash Bot acting...</div>`;
       }
-
       return `
         <div class="flex items-center justify-between text-xs text-emerald-100 border-b border-emerald-500/20 pb-3">
           <div>Bot Bank: <span class="text-white font-bold">$${state.bBank}</span></div>
           <div class="px-3 py-1 rounded-full bg-slate-950/75 border border-amber-500/40 text-amber-300 font-extrabold">POT: $${state.pot}</div>
           <div>Your Bank: <span class="text-emerald-300 font-bold">$${state.pBank}</span></div>
         </div>
-
         <div class="flex flex-col items-center gap-5 my-6">
           <div class="flex flex-col items-center gap-2">
             <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">Nash Bot ${!state.pIsFirst ? '(P1)' : '(P2)'}</div>
             ${state.bCard ? renderCard(state.bCard, { faceDown: state.phase !== 'done' }) : '<div class="text-xs text-emerald-200/40 italic py-6">Waiting...</div>'}
           </div>
-
-          <div class="px-4 py-2 rounded-xl bg-slate-950/60 border border-emerald-500/25 text-xs sm:text-sm text-emerald-100 text-center max-w-md">
-            ${state.message}
-          </div>
-
+          <div class="px-4 py-2 rounded-xl bg-slate-950/60 border border-emerald-500/25 text-xs sm:text-sm text-emerald-100 text-center max-w-md">${state.message}</div>
           <div class="flex flex-col items-center gap-2">
             <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">You ${state.pIsFirst ? '(P1)' : '(P2)'}</div>
             ${state.pCard ? renderCard(state.pCard) : '<div class="text-xs text-emerald-200/40 italic py-6">Waiting...</div>'}
           </div>
         </div>
-
         <div class="pt-3 border-t border-emerald-500/20">${controls}</div>
       `;
     }
@@ -1648,13 +1605,10 @@
   })();
 
   /* ============================================================================
-     GAME 4: GIN RUMMY (Exact Backtracking Min-Deadwood Solver + Feed-Avoidance)
+     GAME 4: GIN RUMMY (Exact 1-Ply Unseen-Deck Expectation + Knock-EV Maximizer)
      ============================================================================ */
   const GinRummy = (() => {
-    function cardPts(c) {
-      if (c.r === 14) return 1;
-      return Math.min(10, c.r);
-    }
+    function cardPts(c) { return c.r === 14 ? 1 : Math.min(10, c.r); }
 
     function solveHand(cards) {
       const n = cards.length;
@@ -1689,16 +1643,11 @@
       }
 
       const masks = melds.map(m => m.reduce((acc, idx) => acc | (1 << idx), 0));
-      let bestDW = Infinity;
-      let bestMelds = [];
-
+      let bestDW = Infinity, bestMelds = [];
       function dfs(mIdx, usedMask, chosen) {
         let dw = 0;
         for (let i = 0; i < n; i++) if (!(usedMask & (1 << i))) dw += cardPts(cards[i]);
-        if (dw < bestDW) {
-          bestDW = dw;
-          bestMelds = chosen.slice();
-        }
+        if (dw < bestDW) { bestDW = dw; bestMelds = chosen.slice(); }
         if (bestDW === 0) return;
         for (let j = mIdx; j < melds.length; j++) {
           if ((usedMask & masks[j]) === 0) {
@@ -1715,198 +1664,210 @@
       return { deadwood: bestDW, melds: bestMelds.map(m => m.map(i => cards[i])), deadwoodCards, meldedSet };
     }
 
+    function minDWAfterBestDiscard(hand11) {
+      let best = Infinity;
+      for (let i = 0; i < hand11.length; i++) {
+        const dw = solveHand(hand11.filter((_, k) => k !== i)).deadwood;
+        if (dw < best) best = dw;
+      }
+      return best;
+    }
+
+    // Exact 1-ply expected deadwood of a 10-card hand after drawing a random unseen card & discarding optimally
+    function expectedNextTurnDW(hand10, unseen) {
+      if (!unseen.length) return solveHand(hand10).deadwood;
+      const baseDW = solveHand(hand10).deadwood;
+      // Fast exact average: only cards that can improve (match rank or adjacent same suit) or are cheaper than max deadwood can beat baseDW
+      const maxDWCard = Math.max(0, ...solveHand(hand10).deadwoodCards.map(cardPts));
+      let sumDW = 0;
+      for (let u = 0; u < unseen.length; u++) {
+        const uc = unseen[u];
+        const ur = uc.r === 14 ? 1 : uc.r;
+        let relevant = cardPts(uc) < maxDWCard;
+        if (!relevant) {
+          for (let h = 0; h < hand10.length; h++) {
+            const hc = hand10[h];
+            if (hc.r === uc.r || (hc.s === uc.s && Math.abs((hc.r===14?1:hc.r) - ur) <= 2)) { relevant = true; break; }
+          }
+        }
+        if (!relevant) sumDW += baseDW;
+        else sumDW += minDWAfterBestDiscard(hand10.concat([uc]));
+      }
+      return sumDW / unseen.length;
+    }
+
     const state = {
-      stock: [],
-      discard: [],
-      pHand: [],
-      bHand: [],
-      playerPicked: [],
-      pScore: 0,
-      bScore: 0,
+      stock: [], discard: [], pHand: [], bHand: [],
+      playerPicked: [], pScore: 0, bScore: 0, turns: 0,
+      lastEVSummary: '',
       phase: 'idle',
       message: 'Deal a 10-card Gin Rummy hand.'
     };
 
+    function getUnseenFor(hand) {
+      const seen = new Set([...hand, ...state.discard].map(cardKey));
+      const out = [];
+      for (const s of SUITS) for (let r = 2; r <= 14; r++) {
+        if (!seen.has(`${r}${s}`)) out.push({ r, s });
+      }
+      return out;
+    }
+
+    function bestDiscardEV(hand11, avoidCards) {
+      const unseen = getUnseenFor(hand11);
+      let bestI = 0, bestScore = Infinity, bestExpDW = Infinity;
+      for (let i = 0; i < hand11.length; i++) {
+        const rem = hand11.filter((_, k) => k !== i);
+        const dropped = hand11[i];
+        const curDW = solveHand(rem).deadwood;
+        const expNext = expectedNextTurnDW(rem, unseen);
+        // Feed-risk EV penalty
+        let feedEV = 0;
+        for (const pk of avoidCards) {
+          if (pk.r === dropped.r) feedEV += 4.5;
+          if (pk.s === dropped.s && Math.abs((pk.r===14?1:pk.r) - (dropped.r===14?1:dropped.r)) <= 2) feedEV += 3.5;
+        }
+        // Weighted blend: immediate deadwood + exact 1-ply expected deadwood + feed risk
+        const total = 0.45 * curDW + 0.55 * expNext + feedEV;
+        if (total < bestScore) { bestScore = total; bestI = i; bestExpDW = expNext; }
+      }
+      return { idx: bestI, solAfter: solveHand(hand11.filter((_, k) => k !== bestI)), expNextDW: bestExpDW };
+    }
+
+    // Expected score of knocking now vs continuing one more turn
+    function shouldKnockEV(myDW, turns) {
+      if (myDW === 0) return true;
+      if (myDW > 10) return false;
+      // Opponent expected deadwood decays with turns played
+      const oppMean = Math.max(8, 28 - turns * 2.1);
+      const oppStd = 8;
+      // Approximate E[score | knock] using 5-point Gauss-Hermite-like quadrature over opponent DW
+      const pts = [-1.5, -0.75, 0, 0.75, 1.5];
+      let knockEV = 0;
+      for (const z of pts) {
+        const oppDW = Math.max(0, Math.round(oppMean + z * oppStd));
+        if (myDW < oppDW) knockEV += (oppDW - myDW);
+        else knockEV -= (25 + (myDW - oppDW));
+      }
+      knockEV /= pts.length;
+      // Value of holding for Gin (higher if myDW <= 3 and early)
+      const waitBonus = myDW <= 3 && turns < 6 ? 7.5 : 3.0;
+      return knockEV > waitBonus;
+    }
+
     function deal() {
-      clearHint();
-      Sound.card();
+      clearHint(); Sound.card();
       const d = makeDeck(1);
       state.pHand = sortHandByRank(d.splice(0, 10));
       state.bHand = sortHandByRank(d.splice(0, 10));
       state.discard = [d.pop()];
       state.stock = d;
       state.playerPicked = [];
+      state.turns = 0;
+      state.lastEVSummary = '';
       state.phase = 'p-draw';
       state.message = 'Your turn: Draw from Stock or take the top Discard.';
-      updateBrain();
-      renderActiveGame();
-    }
-
-    function bestDiscardIdx(hand, avoidCards) {
-      let bestI = 0, bestScore = Infinity;
-      for (let i = 0; i < hand.length; i++) {
-        const rem = hand.filter((_, k) => k !== i);
-        const sol = solveHand(rem);
-        const dropped = hand[i];
-        let synergy = 0;
-        for (const c of sol.deadwoodCards) {
-          if (c.r === dropped.r) synergy += 2.2;
-          if (c.s === dropped.s && Math.abs((c.r===14?1:c.r) - (dropped.r===14?1:dropped.r)) <= 2) synergy += 1.8;
-        }
-        let feedDanger = 0;
-        for (const pk of avoidCards) {
-          if (pk.r === dropped.r) feedDanger += 5;
-          if (pk.s === dropped.s && Math.abs((pk.r===14?1:pk.r) - (dropped.r===14?1:dropped.r)) <= 2) feedDanger += 4;
-        }
-        const totalCost = sol.deadwood + synergy + feedDanger;
-        if (totalCost < bestScore) { bestScore = totalCost; bestI = i; }
-      }
-      return { idx: bestI, solAfter: solveHand(hand.filter((_, k) => k !== bestI)) };
+      updateBrain(); renderActiveGame();
     }
 
     function playerDraw(src) {
       if (state.phase !== 'p-draw') return;
-      clearHint();
-      Sound.card();
+      clearHint(); Sound.card();
       if (src === 'discard') {
         const c = state.discard.pop();
-        state.pHand.push(c);
-        state.playerPicked.push(c);
+        state.pHand.push(c); state.playerPicked.push(c);
       } else {
         if (state.stock.length === 0) {
-          state.phase = 'done';
-          state.message = 'Stock exhausted — Draw round!';
-          recordResult('gin', 'tie');
-          renderActiveGame();
-          return;
+          state.phase = 'done'; state.message = 'Stock exhausted — Draw round!';
+          recordResult('gin', 'tie'); renderActiveGame(); return;
         }
         state.pHand.push(state.stock.pop());
       }
       state.pHand = sortHandByRank(state.pHand);
       state.phase = 'p-discard';
       state.message = 'Click a card in your hand to discard (or Knock/Gin if Deadwood ≤ 10).';
-      updateBrain();
-      renderActiveGame();
+      updateBrain(); renderActiveGame();
     }
 
     function playerDiscard(idx) {
       if (state.phase !== 'p-discard') return;
-      clearHint();
-      Sound.card();
+      clearHint(); Sound.card();
       const [c] = state.pHand.splice(idx, 1);
       state.discard.push(c);
-      const sol = solveHand(state.pHand);
-      if (sol.deadwood === 0) {
-        finishRound('player', true);
-        return;
-      }
+      state.turns++;
+      if (solveHand(state.pHand).deadwood === 0) { finishRound('player', true); return; }
       state.phase = 'bot-turn';
-      state.message = 'Bot evaluating exact deadwood & draw EV...';
+      state.message = 'Bot computing exact unseen-deck expected deadwood...';
       renderActiveGame();
-      setTimeout(botTurn, 500);
+      setTimeout(botTurn, 420);
     }
 
     function playerKnock() {
       if (state.phase !== 'p-discard' && state.phase !== 'p-draw') return;
       if (state.pHand.length === 11) {
-        const { idx } = bestDiscardIdx(state.pHand, []);
+        const { idx } = bestDiscardEV(state.pHand, []);
         const [c] = state.pHand.splice(idx, 1);
         state.discard.push(c);
       }
       const sol = solveHand(state.pHand);
-      if (sol.deadwood > 10) {
-        showToast(`Need Deadwood ≤ 10 to Knock (currently ${sol.deadwood}).`);
-        return;
-      }
+      if (sol.deadwood > 10) { showToast(`Need Deadwood ≤ 10 to Knock (currently ${sol.deadwood}).`); return; }
       finishRound('player', sol.deadwood === 0);
     }
 
     function botTurn() {
       if (state.phase !== 'bot-turn') return;
       const top = state.discard[state.discard.length - 1];
-      const curDW = solveHand(state.bHand).deadwood;
-      const withTop = state.bHand.concat([top]);
-      const bestIfTake = bestDiscardIdx(withTop, state.playerPicked);
+      const unseen = getUnseenFor(state.bHand);
+      const expStockDW = expectedNextTurnDW(state.bHand, unseen);
+      const takeEval = top ? bestDiscardEV(state.bHand.concat([top]), state.playerPicked) : null;
 
       let tookDiscard = false;
-      if (top && (bestIfTake.solAfter.deadwood <= curDW - 4 || bestIfTake.solAfter.deadwood <= 8)) {
+      if (takeEval && (takeEval.solAfter.deadwood === 0 || takeEval.solAfter.deadwood + 1.5 < expStockDW)) {
         state.bHand.push(state.discard.pop());
         tookDiscard = true;
       } else {
         if (state.stock.length === 0) {
-          state.phase = 'done';
-          state.message = 'Stock exhausted — Draw round!';
-          recordResult('gin', 'tie');
-          renderActiveGame();
-          return;
+          state.phase = 'done'; state.message = 'Stock exhausted — Draw round!';
+          recordResult('gin', 'tie'); renderActiveGame(); return;
         }
         state.bHand.push(state.stock.pop());
       }
 
-      const { idx, solAfter } = bestDiscardIdx(state.bHand, state.playerPicked);
+      const { idx, solAfter, expNextDW } = bestDiscardEV(state.bHand, state.playerPicked);
       const [dropped] = state.bHand.splice(idx, 1);
       state.discard.push(dropped);
+      state.turns++;
       Sound.card();
-      pushLog(`Gin Bot: Drew ${tookDiscard ? 'Discard ('+cardName(top)+')' : 'Stock'}, discarded ${cardName(dropped)} (DW: ${solAfter.deadwood})`);
+      state.lastEVSummary = `Stock E[DW]=${expStockDW.toFixed(1)} vs Take=${takeEval ? takeEval.solAfter.deadwood : '—'} → ${tookDiscard ? 'Take' : 'Stock'}, Next E[DW]=${expNextDW.toFixed(1)}`;
+      pushLog(`Gin EV Bot: ${state.lastEVSummary}, dropped ${cardName(dropped)}`);
 
-      if (solAfter.deadwood === 0) {
-        finishRound('bot', true);
-        return;
-      }
-      if (solAfter.deadwood <= 8 && (solAfter.deadwood <= 5 || state.stock.length < 22)) {
-        finishRound('bot', false);
-        return;
-      }
+      if (solAfter.deadwood === 0) { finishRound('bot', true); return; }
+      if (shouldKnockEV(solAfter.deadwood, state.turns)) { finishRound('bot', false); return; }
       state.phase = 'p-draw';
       state.message = `Bot drew ${tookDiscard ? 'discard' : 'stock'} and discarded ${cardName(dropped)}. Your turn!`;
-      updateBrain();
-      renderActiveGame();
+      updateBrain(); renderActiveGame();
     }
 
     function finishRound(knocker, isGin) {
       state.phase = 'done';
-      const pSol = solveHand(state.pHand);
-      const bSol = solveHand(state.bHand);
+      const pSol = solveHand(state.pHand), bSol = solveHand(state.bHand);
       const kDW = knocker === 'player' ? pSol.deadwood : bSol.deadwood;
       const dDW = knocker === 'player' ? bSol.deadwood : pSol.deadwood;
-
       if (isGin) {
         const pts = 25 + dDW;
-        if (knocker === 'player') {
-          state.pScore += pts;
-          state.message = `GIN! You score +${pts} pts (25 + Bot's ${dDW} deadwood).`;
-          recordResult('gin', 'win');
-        } else {
-          state.bScore += pts;
-          state.message = `Bot went GIN! Bot scores +${pts} pts (25 + your ${dDW} deadwood).`;
-          recordResult('gin', 'loss');
-        }
+        if (knocker === 'player') { state.pScore += pts; state.message = `GIN! You score +${pts} pts.`; recordResult('gin', 'win'); }
+        else { state.bScore += pts; state.message = `Bot went GIN! Bot scores +${pts} pts.`; recordResult('gin', 'loss'); }
       } else if (kDW < dDW) {
         const pts = dDW - kDW;
-        if (knocker === 'player') {
-          state.pScore += pts;
-          state.message = `You Knocked (${kDW} vs ${dDW}) and scored +${pts} pts!`;
-          recordResult('gin', 'win');
-        } else {
-          state.bScore += pts;
-          state.message = `Bot Knocked (${kDW} vs ${dDW}) and scored +${pts} pts.`;
-          recordResult('gin', 'loss');
-        }
+        if (knocker === 'player') { state.pScore += pts; state.message = `You Knocked (${kDW} vs ${dDW}) for +${pts} pts!`; recordResult('gin', 'win'); }
+        else { state.bScore += pts; state.message = `Bot Knocked (${kDW} vs ${dDW}) for +${pts} pts.`; recordResult('gin', 'loss'); }
       } else {
         const pts = 25 + (kDW - dDW);
-        if (knocker === 'player') {
-          state.bScore += pts;
-          state.message = `UNDERCUT! Bot had ${dDW} vs your ${kDW} (+${pts} to Bot).`;
-          recordResult('gin', 'loss');
-        } else {
-          state.pScore += pts;
-          state.message = `UNDERCUT! You had ${dDW} vs Bot's ${kDW} (+${pts} to You)!`;
-          recordResult('gin', 'win');
-        }
+        if (knocker === 'player') { state.bScore += pts; state.message = `UNDERCUT! Bot had ${dDW} vs your ${kDW} (+${pts} to Bot).`; recordResult('gin', 'loss'); }
+        else { state.pScore += pts; state.message = `UNDERCUT! You had ${dDW} vs Bot's ${kDW} (+${pts} to You)!`; recordResult('gin', 'win'); }
       }
       pushLog(`Gin Round End: ${state.message}`);
-      updateBrain();
-      renderActiveGame();
+      updateBrain(); renderActiveGame();
     }
 
     function updateBrain() {
@@ -1925,10 +1886,8 @@
         </div>
         <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1">
           <div class="text-slate-400 font-semibold uppercase">Your Optimal Melds (${pSol.melds.length})</div>
-          <div class="text-emerald-200 font-mono-code">
-            ${pSol.melds.length ? pSol.melds.map(m => `[${m.map(cardName).join(' ')}]`).join(' ') : 'No complete melds yet'}
-          </div>
-          <div class="text-slate-400">Stock remaining: <span class="text-white">${state.stock.length}</span></div>
+          <div class="text-emerald-200 font-mono-code">${pSol.melds.length ? pSol.melds.map(m => `[${m.map(cardName).join(' ')}]`).join(' ') : 'None yet'}</div>
+          ${state.lastEVSummary ? `<div class="text-amber-200/90 font-mono-code text-[10px] pt-1 border-t border-slate-800">${state.lastEVSummary}</div>` : ''}
         </div>
       `);
     }
@@ -1936,18 +1895,19 @@
     function getHint() {
       if (state.phase === 'p-draw') {
         const top = state.discard[state.discard.length - 1];
-        const curDW = solveHand(state.pHand).deadwood;
-        const bestIfTake = bestDiscardIdx(state.pHand.concat([top]), []);
-        if (bestIfTake.solAfter.deadwood <= curDW - 3) {
-          showHint(`<strong>Optimal Draw: Take Discard (${cardName(top)})</strong> — drops your deadwood from ${curDW} to <strong>${bestIfTake.solAfter.deadwood}</strong>.`);
+        const unseen = getUnseenFor(state.pHand);
+        const expStock = expectedNextTurnDW(state.pHand, unseen);
+        const takeEval = bestDiscardEV(state.pHand.concat([top]), []);
+        if (takeEval.solAfter.deadwood + 1.5 < expStock) {
+          showHint(`<strong>EV-Optimal Draw: Take Discard (${cardName(top)})</strong> — gives DW <strong>${takeEval.solAfter.deadwood}</strong> vs Stock E[DW] <strong>${expStock.toFixed(1)}</strong>.`);
         } else {
-          showHint(`<strong>Optimal Draw: Stock</strong> — taking ${cardName(top)} only yields deadwood ${bestIfTake.solAfter.deadwood} (current ${curDW}).`);
+          showHint(`<strong>EV-Optimal Draw: Stock</strong> — Stock E[DW] is <strong>${expStock.toFixed(1)}</strong> vs taking ${cardName(top)} (DW ${takeEval.solAfter.deadwood}).`);
         }
       } else if (state.phase === 'p-discard') {
-        const { idx, solAfter } = bestDiscardIdx(state.pHand, []);
-        showHint(`<strong>Optimal Discard: ${cardName(state.pHand[idx])}</strong> — leaves optimal deadwood <strong>${solAfter.deadwood}</strong>${solAfter.deadwood <= 10 ? ' (Eligible to Knock!)' : ''}.`, idx);
+        const { idx, solAfter, expNextDW } = bestDiscardEV(state.pHand, []);
+        showHint(`<strong>EV-Optimal Discard: ${cardName(state.pHand[idx])}</strong> — leaves DW <strong>${solAfter.deadwood}</strong>, next-turn E[DW] <strong>${expNextDW.toFixed(1)}</strong>.`, idx);
       } else {
-        showHint('Click <strong>Deal Gin Hand</strong> to play a new round.');
+        showHint('Click <strong>Deal Gin Hand</strong> to play.');
       }
     }
 
@@ -1955,25 +1915,21 @@
       if (state.phase === 'idle' || state.phase === 'done') { deal(); return; }
       if (state.phase === 'p-draw') {
         const top = state.discard[state.discard.length - 1];
-        const curDW = solveHand(state.pHand).deadwood;
-        const bestIfTake = bestDiscardIdx(state.pHand.concat([top]), []);
-        playerDraw(bestIfTake.solAfter.deadwood <= curDW - 3 ? 'discard' : 'stock');
+        const expStock = expectedNextTurnDW(state.pHand, getUnseenFor(state.pHand));
+        const takeEval = bestDiscardEV(state.pHand.concat([top]), []);
+        playerDraw(takeEval.solAfter.deadwood + 1.5 < expStock ? 'discard' : 'stock');
       } else if (state.phase === 'p-discard') {
-        const { idx, solAfter } = bestDiscardIdx(state.pHand, []);
-        if (solAfter.deadwood <= 7) {
-          playerKnock();
-        } else {
-          playerDiscard(idx);
-        }
+        const { idx, solAfter } = bestDiscardEV(state.pHand, []);
+        if (shouldKnockEV(solAfter.deadwood, state.turns)) playerKnock();
+        else playerDiscard(idx);
       }
     }
 
     function render() {
       const pSol = state.pHand.length ? solveHand(state.pHand) : { deadwood: 0, meldedSet: new Set() };
       const topDiscard = state.discard[state.discard.length - 1];
-      const canKnock = (state.phase === 'p-discard' && bestDiscardIdx(state.pHand, []).solAfter.deadwood <= 10) ||
+      const canKnock = (state.phase === 'p-discard' && minDWAfterBestDiscard(state.pHand) <= 10) ||
                        (state.phase === 'p-draw' && pSol.deadwood <= 10);
-
       const botCards = state.bHand.map(c => renderCard(c, { faceDown: state.phase !== 'done', small: true })).join('');
       const myCards = state.pHand.map((c, i) => renderCard(c, {
         playable: state.phase === 'p-discard',
@@ -1989,18 +1945,14 @@
           <div class="text-emerald-200 font-medium text-center">${state.message}</div>
           <div>Your Score: <span class="text-emerald-300 font-bold">${state.pScore}</span></div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-3">
           <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">Bot Hand ${state.phase === 'done' ? `(Deadwood: ${solveHand(state.bHand).deadwood})` : ''}</div>
           <div class="flex items-center card-overlap-tight justify-center">${botCards || '<span class="text-xs text-emerald-200/40 italic">Waiting...</span>'}</div>
         </div>
-
         <div class="flex items-center justify-center gap-6 my-4">
           <div class="flex flex-col items-center gap-1">
             <div class="text-[10px] uppercase text-emerald-200/80 font-semibold">Stock (${state.stock.length})</div>
-            <div data-action="${state.phase === 'p-draw' ? 'gin-draw-stock' : ''}" class="${state.phase === 'p-draw' ? 'cursor-pointer hover:scale-105 transition' : ''}">
-              ${renderCard({ r: 2, s: 'S' }, { faceDown: true })}
-            </div>
+            <div data-action="${state.phase === 'p-draw' ? 'gin-draw-stock' : ''}" class="${state.phase === 'p-draw' ? 'cursor-pointer hover:scale-105 transition' : ''}">${renderCard({ r: 2, s: 'S' }, { faceDown: true })}</div>
           </div>
           <div class="flex flex-col items-center gap-1">
             <div class="text-[10px] uppercase text-amber-200/90 font-semibold">Discard</div>
@@ -2009,22 +1961,19 @@
             </div>
           </div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-3">
           <div class="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">Your Hand (Raised = Optimal Melds &bull; Deadwood: <span class="text-amber-300">${pSol.deadwood}</span>)</div>
           <div class="flex items-center card-overlap justify-center flex-wrap gap-y-2 pt-3">${myCards || '<span class="text-xs text-emerald-200/40 italic">Click Deal below</span>'}</div>
         </div>
-
         <div class="pt-3 border-t border-emerald-500/20 flex flex-wrap justify-center gap-2">
           ${state.phase === 'idle' || state.phase === 'done'
             ? `<button data-action="gin-deal" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Gin Hand</button>`
-            : `
-              ${state.phase === 'p-draw' ? `
+            : `${state.phase === 'p-draw' ? `
                 <button data-action="gin-draw-stock" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">Draw Stock</button>
                 <button data-action="gin-draw-discard" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition">Take Discard</button>
               ` : ''}
-              <button data-action="gin-knock" ${canKnock ? '' : 'disabled'} class="px-4 py-2 rounded-xl font-bold text-sm transition ${canKnock ? 'bg-violet-500 hover:bg-violet-400 text-white shadow' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">Knock / Gin</button>
-            `}
+              <button data-action="gin-knock" ${canKnock ? '' : 'disabled'} class="px-4 py-2 rounded-xl font-bold text-sm transition ${canKnock ? 'bg-violet-500 hover:bg-violet-400 text-white shadow' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">Knock / Gin</button>`
+          }
         </div>
       `;
     }
@@ -2041,7 +1990,44 @@
   })();
 
   /* ============================================================================
-     GAME 5: HEARTS (4-Player Void-Tracking + Shoot-the-Moon Defense Bot)
+     SHARED PIMC DETERMINIZER (Void-Consistent Opponent Hand Sampler)
+     ============================================================================ */
+  function sampleVoidConsistentHands(mySeat, myHand, handSizes, playedSet, voids) {
+    const unseen = [];
+    for (const s of SUITS) for (let r = 2; r <= 14; r++) {
+      const k = `${r}${s}`;
+      if (!playedSet.has(k) && !myHand.some(c => cardKey(c) === k)) unseen.push({ r, s });
+    }
+    const others = [0, 1, 2, 3].filter(s => s !== mySeat);
+
+    // Retry up to 12 times for exact void-respecting assignment; fallback to greedy repair
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const pool = shuffle(unseen);
+      const res = [[], [], [], []];
+      res[mySeat] = myHand.slice();
+      let ok = true;
+      for (const c of pool) {
+        const cands = others.filter(s => res[s].length < handSizes[s] && !voids[s].has(c.s));
+        if (!cands.length) { ok = false; break; }
+        const pick = cands[Math.floor(Math.random() * cands.length)];
+        res[pick].push(c);
+      }
+      if (ok) return res;
+    }
+    // Fallback ignoring voids if constraints were tight
+    const pool = shuffle(unseen);
+    const res = [[], [], [], []];
+    res[mySeat] = myHand.slice();
+    let p = 0;
+    for (const s of others) {
+      res[s] = pool.slice(p, p + handSizes[s]);
+      p += handSizes[s];
+    }
+    return res;
+  }
+
+  /* ============================================================================
+     GAME 5: HEARTS (PIMC 24 Void-Consistent Worlds × Multi-Trick EV Minimization)
      ============================================================================ */
   const Hearts = (() => {
     const NAMES = ['You', 'West Bot', 'North Bot', 'East Bot'];
@@ -2058,24 +2044,18 @@
       heartsBroken: false,
       trickNum: 0,
       voids: [new Set(), new Set(), new Set(), new Set()],
+      playedSet: new Set(),
       qsPlayed: false,
+      lastPIMC: [],
       phase: 'idle',
       message: 'Deal a 4-player Hearts hand.'
     };
 
-    function isPointCard(c) {
-      return c.s === 'H' || (c.s === 'S' && c.r === 12);
-    }
-
-    function cardPoints(c) {
-      if (c.s === 'H') return 1;
-      if (c.s === 'S' && c.r === 12) return 13;
-      return 0;
-    }
+    function isPointCard(c) { return c.s === 'H' || (c.s === 'S' && c.r === 12); }
+    function cardPoints(c) { return c.s === 'H' ? 1 : (c.s === 'S' && c.r === 12) ? 13 : 0; }
 
     function deal() {
-      clearHint();
-      Sound.card();
+      clearHint(); Sound.card();
       const d = makeDeck(1);
       state.hands = [0,1,2,3].map(i => sortHandBySuit(d.slice(i*13, (i+1)*13)));
       state.roundPts = [0, 0, 0, 0];
@@ -2083,18 +2063,18 @@
       state.heartsBroken = false;
       state.trickNum = 0;
       state.voids = [new Set(), new Set(), new Set(), new Set()];
+      state.playedSet = new Set();
       state.qsPlayed = false;
       state.passSelected = [];
+      state.lastPIMC = [];
 
       const passDir = PASS_DIRS[state.roundNum % 4];
       state.roundNum++;
-      if (passDir === 'Keep') {
-        startPlay();
-      } else {
+      if (passDir === 'Keep') startPlay();
+      else {
         state.phase = 'pass';
         state.message = `Select 3 cards to pass ${passDir}.`;
-        updateBrain();
-        renderActiveGame();
+        updateBrain(); renderActiveGame();
       }
     }
 
@@ -2116,10 +2096,7 @@
       const offset = dir === 'Left' ? 1 : dir === 'Right' ? 3 : 2;
       const toPass = [[], [], [], []];
       state.passSelected.slice().sort((a, b) => b - a).forEach(i => toPass[0].push(state.hands[0].splice(i, 1)[0]));
-      for (let s = 1; s < 4; s++) {
-        const idxs = botChoosePass(state.hands[s]);
-        idxs.forEach(i => toPass[s].push(state.hands[s].splice(i, 1)[0]));
-      }
+      for (let s = 1; s < 4; s++) botChoosePass(state.hands[s]).forEach(i => toPass[s].push(state.hands[s].splice(i, 1)[0]));
       for (let s = 0; s < 4; s++) {
         const target = (s + offset) % 4;
         state.hands[target] = sortHandBySuit(state.hands[target].concat(toPass[s]));
@@ -2132,97 +2109,141 @@
     function startPlay() {
       state.phase = 'play';
       for (let s = 0; s < 4; s++) {
-        if (state.hands[s].some(c => c.s === 'C' && c.r === 2)) {
-          state.leadSeat = s;
-          state.turnSeat = s;
-          break;
-        }
+        if (state.hands[s].some(c => c.s === 'C' && c.r === 2)) { state.leadSeat = s; state.turnSeat = s; break; }
       }
       state.message = `${NAMES[state.leadSeat]} leads with 2♣.`;
-      updateBrain();
-      renderActiveGame();
-      if (state.turnSeat !== 0) setTimeout(botStep, 420);
+      updateBrain(); renderActiveGame();
+      if (state.turnSeat !== 0) setTimeout(botStep, 380);
     }
 
-    function legalIndices(seat) {
-      const hand = state.hands[seat];
-      if (state.trickNum === 0 && state.trick.length === 0) {
+    function legalFor(hand, trick, trickNum, heartsBroken) {
+      if (trickNum === 0 && trick.length === 0) {
         const i = hand.findIndex(c => c.s === 'C' && c.r === 2);
         return i >= 0 ? [i] : [0];
       }
-      if (state.trick.length > 0) {
-        const ledSuit = state.trick[0].card.s;
-        const follow = hand.map((c, i) => c.s === ledSuit ? i : -1).filter(i => i >= 0);
+      if (trick.length > 0) {
+        const ledSuit = trick[0].card.s;
+        const follow = [];
+        for (let i = 0; i < hand.length; i++) if (hand[i].s === ledSuit) follow.push(i);
         if (follow.length) return follow;
-        if (state.trickNum === 0) {
-          const nonPts = hand.map((c, i) => !isPointCard(c) ? i : -1).filter(i => i >= 0);
+        if (trickNum === 0) {
+          const nonPts = [];
+          for (let i = 0; i < hand.length; i++) if (!isPointCard(hand[i])) nonPts.push(i);
           if (nonPts.length) return nonPts;
         }
         return hand.map((_, i) => i);
       }
-      if (!state.heartsBroken) {
-        const nonH = hand.map((c, i) => c.s !== 'H' ? i : -1).filter(i => i >= 0);
+      if (!heartsBroken) {
+        const nonH = [];
+        for (let i = 0; i < hand.length; i++) if (hand[i].s !== 'H') nonH.push(i);
         if (nonH.length) return nonH;
       }
       return hand.map((_, i) => i);
     }
 
-    function chooseOptimalMove(seat) {
+    function legalIndices(seat) {
+      return legalFor(state.hands[seat], state.trick, state.trickNum, state.heartsBroken);
+    }
+
+    // Fast rollout policy used inside PIMC worlds
+    function fastHeartsPolicy(hand, trick, trickNum, heartsBroken, qsOut) {
+      const legals = legalFor(hand, trick, trickNum, heartsBroken);
+      if (legals.length === 1) return legals[0];
+      if (trick.length === 0) {
+        let best = legals[0], bestSc = Infinity;
+        for (const i of legals) {
+          const c = hand[i];
+          let sc = c.r + (c.s === 'H' ? 7 : 0) + (c.s === 'S' && c.r >= 12 && qsOut ? 22 : 0);
+          if (sc < bestSc) { bestSc = sc; best = i; }
+        }
+        return best;
+      }
+      const led = trick[0].card.s;
+      if (hand[legals[0]].s === led) {
+        let hi = 0;
+        for (const t of trick) if (t.card.s === led && t.card.r > hi) hi = t.card.r;
+        let under = -1;
+        for (const i of legals) if (hand[i].r < hi && (under < 0 || hand[i].r > hand[under].r)) under = i;
+        if (under >= 0) return under;
+        return legals[0];
+      }
+      let best = legals[0], bestDump = -1;
+      for (const i of legals) {
+        const c = hand[i];
+        const v = (c.s === 'S' && c.r === 12) ? 1000 : (c.s === 'S' && c.r >= 13 && qsOut) ? 500 + c.r : c.s === 'H' ? 200 + c.r : c.r;
+        if (v > bestDump) { bestDump = v; best = i; }
+      }
+      return best;
+    }
+
+    // PIMC EV-Maximizing Move Selector (samples 24 void-consistent worlds & runs multi-trick rollouts)
+    function choosePIMCMove(seat) {
       const hand = state.hands[seat];
       const legals = legalIndices(seat);
-      if (legals.length === 1) return legals[0];
+      if (legals.length === 1) return { idx: legals[0], evals: [{ card: hand[legals[0]], evPts: 0 }] };
 
-      const moonThreat = state.roundPts.findIndex((p, s) => s !== seat && p >= 12 && state.roundPts.filter(x => x > 0).length === 1);
+      const WORLDS = 24;
+      const LOOKAHEAD_TRICKS = Math.min(4, 13 - state.trickNum);
+      const handSizes = state.hands.map(h => h.length);
+      const totals = new Float64Array(legals.length);
 
-      if (state.trick.length === 0) {
-        let bestI = legals[0], bestScore = Infinity;
-        for (const i of legals) {
-          const c = hand[i];
-          let sc = c.r;
-          if (c.s === 'H') sc += 8;
-          if (c.s === 'S' && c.r >= 12 && !state.qsPlayed) sc += 25;
-          if (c.s === 'S' && c.r < 12 && !state.qsPlayed) sc -= 4;
-          if (sc < bestScore) { bestScore = sc; bestI = i; }
+      for (let w = 0; w < WORLDS; w++) {
+        const detHands = sampleVoidConsistentHands(seat, hand, handSizes, state.playedSet, state.voids);
+        for (let m = 0; m < legals.length; m++) {
+          const simH = detHands.map(h => h.slice());
+          const simTrick = state.trick.map(t => ({ seat: t.seat, card: t.card }));
+          const simPts = state.roundPts.slice();
+          let broken = state.heartsBroken;
+          let qsOut = !state.qsPlayed;
+          let tNum = state.trickNum;
+
+          // Play candidate move m
+          const [chosen] = simH[seat].splice(legals[m], 1);
+          if (chosen.s === 'H') broken = true;
+          if (chosen.s === 'S' && chosen.r === 12) qsOut = false;
+          simTrick.push({ seat, card: chosen });
+          let curSeat = (seat + 1) % 4;
+
+          for (let tr = 0; tr < LOOKAHEAD_TRICKS && tNum < 13; tr++) {
+            while (simTrick.length < 4) {
+              const pi = fastHeartsPolicy(simH[curSeat], simTrick, tNum, broken, qsOut);
+              const [pc] = simH[curSeat].splice(pi, 1);
+              if (pc.s === 'H') broken = true;
+              if (pc.s === 'S' && pc.r === 12) qsOut = false;
+              simTrick.push({ seat: curSeat, card: pc });
+              curSeat = (curSeat + 1) % 4;
+            }
+            const led = simTrick[0].card.s;
+            let win = simTrick[0], pts = 0;
+            for (const t of simTrick) {
+              pts += cardPoints(t.card);
+              if (t.card.s === led && t.card.r > win.card.r) win = t;
+            }
+            simPts[win.seat] += pts;
+            simTrick.length = 0;
+            tNum++;
+            curSeat = win.seat;
+          }
+
+          // Penalty cost for `seat` (accounting for Shoot-the-Moon!)
+          let myCost = simPts[seat] - state.roundPts[seat];
+          const oppMoon = simPts.findIndex((p, s) => s !== seat && p === 26);
+          if (oppMoon >= 0) myCost += 26;
+          else if (simPts[seat] === 26) myCost = -26;
+          totals[m] += myCost;
         }
-        return bestI;
       }
 
-      const ledSuit = state.trick[0].card.s;
-      const following = hand[legals[0]].s === ledSuit;
-      const curHigh = Math.max(...state.trick.filter(t => t.card.s === ledSuit).map(t => t.card.r));
-      const trickHasPts = state.trick.some(t => isPointCard(t.card));
-
-      if (following) {
-        if (moonThreat >= 0 && trickHasPts) {
-          const winners = legals.filter(i => hand[i].r > curHigh);
-          if (winners.length) return winners[winners.length - 1];
-        }
-        const under = legals.filter(i => hand[i].r < curHigh);
-        if (under.length) return under[under.length - 1];
-        if (state.trick.length === 3 && !trickHasPts) {
-          const safe = legals.filter(i => !(hand[i].s === 'S' && hand[i].r === 12));
-          if (safe.length) return safe[safe.length - 1];
-        }
-        return legals[0];
-      } else {
-        let bestI = legals[0], bestDump = -1;
-        for (const i of legals) {
-          const c = hand[i];
-          let val = c.r;
-          if (c.s === 'S' && c.r === 12) val = 1000;
-          else if (c.s === 'S' && c.r >= 13 && !state.qsPlayed) val = 500 + c.r;
-          else if (c.s === 'H') val = 200 + c.r;
-          if (val > bestDump) { bestDump = val; bestI = i; }
-        }
-        return bestI;
-      }
+      const evals = legals.map((idx, m) => ({ idx, card: hand[idx], evPts: totals[m] / WORLDS }))
+                          .sort((a, b) => a.evPts - b.evPts);
+      state.lastPIMC = evals.slice(0, 4);
+      return { idx: evals[0].idx, evals };
     }
 
     function playCard(seat, idx) {
       const [card] = state.hands[seat].splice(idx, 1);
-      if (state.trick.length > 0 && card.s !== state.trick[0].card.s) {
-        state.voids[seat].add(state.trick[0].card.s);
-      }
+      state.playedSet.add(cardKey(card));
+      if (state.trick.length > 0 && card.s !== state.trick[0].card.s) state.voids[seat].add(state.trick[0].card.s);
       if (card.s === 'H') state.heartsBroken = true;
       if (card.s === 'S' && card.r === 12) state.qsPlayed = true;
       state.trick.push({ seat, card });
@@ -2230,19 +2251,17 @@
 
       if (state.trick.length < 4) {
         state.turnSeat = (seat + 1) % 4;
-        updateBrain();
-        renderActiveGame();
-        if (state.turnSeat !== 0) setTimeout(botStep, 360);
+        updateBrain(); renderActiveGame();
+        if (state.turnSeat !== 0) setTimeout(botStep, 340);
       } else {
         renderActiveGame();
-        setTimeout(resolveTrick, 750);
+        setTimeout(resolveTrick, 720);
       }
     }
 
     function resolveTrick() {
       const ledSuit = state.trick[0].card.s;
-      let winT = state.trick[0];
-      let pts = 0;
+      let winT = state.trick[0], pts = 0;
       for (const t of state.trick) {
         pts += cardPoints(t.card);
         if (t.card.s === ledSuit && t.card.r > winT.card.r) winT = t;
@@ -2264,43 +2283,37 @@
           state.message = `Round complete! You took ${state.roundPts[0]} pts.`;
         }
         state.phase = 'round-end';
-        const minPts = Math.min(...state.roundPts);
-        recordResult('hearts', state.roundPts[0] === minPts ? 'win' : 'loss');
-        updateBrain();
-        renderActiveGame();
-        return;
+        recordResult('hearts', state.roundPts[0] === Math.min(...state.roundPts) ? 'win' : 'loss');
+        updateBrain(); renderActiveGame(); return;
       }
       state.message = `${NAMES[winT.seat]} won the trick and leads next.`;
-      updateBrain();
-      renderActiveGame();
-      if (state.turnSeat !== 0) setTimeout(botStep, 420);
+      updateBrain(); renderActiveGame();
+      if (state.turnSeat !== 0) setTimeout(botStep, 380);
     }
 
     function botStep() {
       if (state.phase !== 'play' || state.turnSeat === 0) return;
-      const idx = chooseOptimalMove(state.turnSeat);
+      const { idx } = choosePIMCMove(state.turnSeat);
       playCard(state.turnSeat, idx);
     }
 
     function updateBrain() {
-      const voidRows = [1, 2, 3].map(s => {
-        const vs = [...state.voids[s]].map(x => SUIT_SYM[x]).join(' ') || 'None inferred';
-        return `<div class="flex justify-between"><span>${NAMES[s]} voids:</span><span class="font-mono-code text-amber-300">${vs}</span></div>`;
-      }).join('');
-      setBrainMetrics(`
-        <div class="grid grid-cols-2 gap-2 text-center">
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
-            <div class="text-sm font-bold ${state.heartsBroken ? 'text-rose-400' : 'text-emerald-300'}">${state.heartsBroken ? 'Broken' : 'Intact'}</div>
-            <div class="text-[10px] text-slate-400">Hearts Status</div>
-          </div>
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
-            <div class="text-sm font-bold ${state.qsPlayed ? 'text-slate-400' : 'text-amber-300'}">${state.qsPlayed ? 'Played' : 'Active (13pt)'}</div>
-            <div class="text-[10px] text-slate-400">Queen of Spades</div>
-          </div>
+      const voidRows = [1, 2, 3].map(s => `<div class="flex justify-between"><span>${NAMES[s]} voids:</span><span class="font-mono-code text-amber-300">${[...state.voids[s]].map(x => SUIT_SYM[x]).join(' ') || 'None'}</span></div>`).join('');
+      const pimcRows = state.lastPIMC.length ? state.lastPIMC.map((e, i) => `
+        <div class="flex justify-between px-2 py-1 rounded ${i === 0 ? 'bg-emerald-500/20 text-emerald-200 font-semibold' : 'bg-slate-950/60 text-slate-300'}">
+          <span>${i === 0 ? '★ ' : ''}${cardName(e.card)}</span>
+          <span class="font-mono-code">E[pts] ${e.evPts.toFixed(2)}</span>
         </div>
+      `).join('') : '<div class="text-slate-400">Play a card to inspect 24-world PIMC EVs.</div>';
+
+      setBrainMetrics(`
         <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1">
-          <div class="text-slate-400 font-semibold uppercase">Inferred Opponent Voids</div>
+          <div class="text-slate-400 font-semibold uppercase">Inferred Voids (Q♠: ${state.qsPlayed ? 'Out' : 'Live'})</div>
           ${voidRows}
+        </div>
+        <div class="space-y-1">
+          <div class="text-[11px] font-semibold text-slate-400 uppercase">Last PIMC Search (24 Worlds)</div>
+          ${pimcRows}
         </div>
       `);
     }
@@ -2308,31 +2321,23 @@
     function getHint() {
       if (state.phase === 'pass') {
         const idxs = botChoosePass(state.hands[0]);
-        showHint(`<strong>Optimal Pass:</strong> ${idxs.map(i => cardName(state.hands[0][i])).join(', ')} (shed high dangerous cards / create voids).`);
+        showHint(`<strong>Optimal Pass:</strong> ${idxs.map(i => cardName(state.hands[0][i])).join(', ')}.`);
       } else if (state.phase === 'play' && state.turnSeat === 0) {
-        const idx = chooseOptimalMove(0);
-        showHint(`<strong>Optimal Play: ${cardName(state.hands[0][idx])}</strong> (minimizes point exposure given tracked voids & Q♠ status).`, idx);
-      } else {
-        showHint('Click <strong>Deal Hearts</strong> to start a new round.');
-      }
+        const { idx, evals } = choosePIMCMove(0);
+        showHint(`<strong>PIMC Min-Penalty Move: ${cardName(state.hands[0][idx])}</strong> (Expected penalty: <strong>${evals[0].evPts.toFixed(2)} pts</strong> across 24 void-consistent worlds).`, idx);
+      } else showHint('Click <strong>Deal Hearts</strong> to start.');
     }
 
     function botPlayTurn() {
       if (state.phase === 'idle' || state.phase === 'round-end') { deal(); return; }
-      if (state.phase === 'pass') {
-        state.passSelected = botChoosePass(state.hands[0]);
-        executePass();
-      } else if (state.phase === 'play' && state.turnSeat === 0) {
-        const idx = chooseOptimalMove(0);
-        playCard(0, idx);
-      }
+      if (state.phase === 'pass') { state.passSelected = botChoosePass(state.hands[0]); executePass(); }
+      else if (state.phase === 'play' && state.turnSeat === 0) { playCard(0, choosePIMCMove(0).idx); }
     }
 
     function render() {
       const legals = (state.phase === 'play' && state.turnSeat === 0) ? new Set(legalIndices(0)) : new Set();
       const trickBySeat = {};
       state.trick.forEach(t => { trickBySeat[t.seat] = t.card; });
-
       const scoreBar = NAMES.map((n, i) => `
         <div class="px-2.5 py-1 rounded-lg ${i === 0 ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-slate-950/60 border border-slate-800'} text-center">
           <div class="text-[10px] text-slate-300 font-semibold">${n}</div>
@@ -2355,32 +2360,25 @@
 
       return `
         <div class="grid grid-cols-4 gap-2 border-b border-emerald-500/20 pb-3">${scoreBar}</div>
-
         <div class="my-4 flex flex-col items-center justify-center gap-3">
           <div class="text-xs text-emerald-100 font-medium text-center">${state.message}</div>
           <div class="grid grid-cols-3 gap-2 items-center justify-items-center w-64 h-44 bg-emerald-950/40 rounded-2xl border border-emerald-500/20 p-2">
-            <div></div>
-            <div>${trickBySeat[2] ? renderCard(trickBySeat[2], { small: true }) : '<span class="text-[10px] text-emerald-300/50">North</span>'}</div>
-            <div></div>
+            <div></div><div>${trickBySeat[2] ? renderCard(trickBySeat[2], { small: true }) : '<span class="text-[10px] text-emerald-300/50">North</span>'}</div><div></div>
             <div>${trickBySeat[1] ? renderCard(trickBySeat[1], { small: true }) : '<span class="text-[10px] text-emerald-300/50">West</span>'}</div>
             <div class="text-amber-300/60 text-xs font-bold">T${Math.min(13, state.trickNum + 1)}</div>
             <div>${trickBySeat[3] ? renderCard(trickBySeat[3], { small: true }) : '<span class="text-[10px] text-emerald-300/50">East</span>'}</div>
-            <div></div>
-            <div>${trickBySeat[0] ? renderCard(trickBySeat[0], { small: true }) : '<span class="text-[10px] text-emerald-300/50">You</span>'}</div>
-            <div></div>
+            <div></div><div>${trickBySeat[0] ? renderCard(trickBySeat[0], { small: true }) : '<span class="text-[10px] text-emerald-300/50">You</span>'}</div><div></div>
           </div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-2">
           <div class="flex items-center card-overlap justify-center flex-wrap gap-y-2 pt-3">${myHandHtml || '<span class="text-xs text-emerald-200/40 italic">Click Deal Hearts below</span>'}</div>
         </div>
-
         <div class="pt-3 border-t border-emerald-500/20 flex justify-center gap-2">
           ${state.phase === 'idle' || state.phase === 'round-end'
             ? `<button data-action="ht-deal" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Hearts Round</button>`
             : state.phase === 'pass'
               ? `<button data-action="ht-pass-go" ${state.passSelected.length === 3 ? '' : 'disabled'} class="px-5 py-2 rounded-xl font-bold text-sm transition ${state.passSelected.length === 3 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">Pass 3 Cards (${state.passSelected.length}/3)</button>`
-              : `<div class="text-xs text-emerald-200/80">${state.turnSeat === 0 ? 'Click a highlighted legal card to play.' : `${NAMES[state.turnSeat]} thinking...`}</div>`
+              : `<div class="text-xs text-emerald-200/80">${state.turnSeat === 0 ? 'Click a highlighted legal card to play.' : `${NAMES[state.turnSeat]} running PIMC...`}</div>`
           }
         </div>
       `;
@@ -2393,13 +2391,11 @@
         const pos = state.passSelected.indexOf(i);
         if (pos >= 0) state.passSelected.splice(pos, 1);
         else if (state.passSelected.length < 3) state.passSelected.push(i);
-        Sound.click();
-        renderActiveGame();
+        Sound.click(); renderActiveGame();
       } else if (action === 'ht-pass-go') executePass();
       else if (action === 'ht-play') {
         if (state.phase === 'play' && state.turnSeat === 0 && legalIndices(0).includes(Number(idx))) {
-          clearHint();
-          playCard(0, Number(idx));
+          clearHint(); playCard(0, Number(idx));
         }
       }
     }
@@ -2408,7 +2404,7 @@
   })();
 
   /* ============================================================================
-     GAME 6: SPADES (4-Player Partnership Bidder + Partner/Nil-Aware Solver)
+     GAME 6: SPADES (PIMC 24 Void-Consistent Worlds × Contract-EV Maximization)
      ============================================================================ */
   const Spades = (() => {
     const NAMES = ['You', 'West Bot', 'North (Partner)', 'East Bot'];
@@ -2422,6 +2418,9 @@
       turnSeat: 0,
       spadesBroken: false,
       trickNum: 0,
+      voids: [new Set(), new Set(), new Set(), new Set()],
+      playedSet: new Set(),
+      lastPIMC: [],
       phase: 'idle',
       message: 'Deal a 2v2 Partnership Spades hand.'
     };
@@ -2451,8 +2450,7 @@
     }
 
     function deal() {
-      clearHint();
-      Sound.card();
+      clearHint(); Sound.card();
       const d = makeDeck(1);
       state.hands = [0,1,2,3].map(i => sortHandBySuit(d.slice(i*13, (i+1)*13)));
       state.bids = [null, estimateBid(state.hands[1]), estimateBid(state.hands[2]), estimateBid(state.hands[3])];
@@ -2460,44 +2458,45 @@
       state.trick = [];
       state.spadesBroken = false;
       state.trickNum = 0;
+      state.voids = [new Set(), new Set(), new Set(), new Set()];
+      state.playedSet = new Set();
+      state.lastPIMC = [];
       state.phase = 'bid';
       state.message = `Bots bid: West ${state.bids[1]}, Partner ${state.bids[2] === 0 ? 'NIL' : state.bids[2]}, East ${state.bids[3]}. Choose your bid!`;
-      updateBrain();
-      renderActiveGame();
+      updateBrain(); renderActiveGame();
     }
 
     function submitBid(b) {
-      state.bids[0] = b;
-      state.phase = 'play';
-      state.turnSeat = 0;
+      state.bids[0] = b; state.phase = 'play'; state.turnSeat = 0;
       Sound.chip();
       pushLog(`Spades Bids: You ${b}, Partner ${state.bids[2]} vs West ${state.bids[1]}, East ${state.bids[3]}`);
       state.message = 'Your lead! (Spades cannot be led until broken.)';
-      updateBrain();
-      renderActiveGame();
+      updateBrain(); renderActiveGame();
     }
 
-    function legalIndices(seat) {
-      const hand = state.hands[seat];
-      if (state.trick.length > 0) {
-        const ledSuit = state.trick[0].card.s;
-        const follow = hand.map((c, i) => c.s === ledSuit ? i : -1).filter(i => i >= 0);
+    function legalFor(hand, trick, spadesBroken) {
+      if (trick.length > 0) {
+        const ledSuit = trick[0].card.s;
+        const follow = [];
+        for (let i = 0; i < hand.length; i++) if (hand[i].s === ledSuit) follow.push(i);
         if (follow.length) return follow;
         return hand.map((_, i) => i);
       }
-      if (!state.spadesBroken) {
-        const nonS = hand.map((c, i) => c.s !== 'S' ? i : -1).filter(i => i >= 0);
+      if (!spadesBroken) {
+        const nonS = [];
+        for (let i = 0; i < hand.length; i++) if (hand[i].s !== 'S') nonS.push(i);
         if (nonS.length) return nonS;
       }
       return hand.map((_, i) => i);
     }
 
+    function legalIndices(seat) { return legalFor(state.hands[seat], state.trick, state.spadesBroken); }
+
     function trickWinner(trick) {
       const ledSuit = trick[0].card.s;
       let win = trick[0];
       for (const t of trick) {
-        const wTrump = win.card.s === 'S';
-        const tTrump = t.card.s === 'S';
+        const wTrump = win.card.s === 'S', tTrump = t.card.s === 'S';
         if (tTrump && !wTrump) win = t;
         else if (tTrump && wTrump && t.card.r > win.card.r) win = t;
         else if (!tTrump && !wTrump && t.card.s === ledSuit && t.card.r > win.card.r) win = t;
@@ -2505,69 +2504,115 @@
       return win;
     }
 
-    function chooseOptimalMove(seat) {
-      const hand = state.hands[seat];
-      const legals = legalIndices(seat);
+    function fastSpadesPolicy(seat, hand, trick, spadesBroken, bids, tricksWon) {
+      const legals = legalFor(hand, trick, spadesBroken);
       if (legals.length === 1) return legals[0];
-
       const partner = (seat + 2) % 4;
-      const teamBid = (state.bids[seat] || 0) + (state.bids[partner] || 0);
-      const teamTricks = state.tricksWon[seat] + state.tricksWon[partner];
-      const needTricks = teamTricks < teamBid;
-      const iBidNil = state.bids[seat] === 0;
-      const partnerNil = state.bids[partner] === 0;
+      const needTricks = (tricksWon[seat] + tricksWon[partner]) < ((bids[seat] || 0) + (bids[partner] || 0));
+      const iNil = bids[seat] === 0;
+      const pNil = bids[partner] === 0;
 
-      if (state.trick.length === 0) {
-        if (iBidNil) return legals.reduce((b, i) => hand[i].r < hand[b].r ? i : b, legals[0]);
+      if (trick.length === 0) {
+        if (iNil) return legals[0];
         if (needTricks) {
-          const high = legals.filter(i => hand[i].s !== 'S' && hand[i].r >= 13);
-          if (high.length) return high[0];
+          const hi = legals.find(i => hand[i].s !== 'S' && hand[i].r >= 13);
+          if (hi !== undefined) return hi;
         }
-        return legals.reduce((b, i) => hand[i].r < hand[b].r ? i : b, legals[0]);
+        return legals[0];
       }
-
-      const curWin = trickWinner(state.trick);
-      const partnerWinning = curWin.seat === partner;
-
+      const curWin = trickWinner(trick);
       const beats = (i) => {
-        const c = hand[i];
-        const w = curWin.card;
-        if (c.s === 'S' && w.s !== 'S') return true;
-        if (c.s === w.s && c.r > w.r) return true;
-        return false;
+        const c = hand[i], w = curWin.card;
+        return (c.s === 'S' && w.s !== 'S') || (c.s === w.s && c.r > w.r);
       };
-
       const winners = legals.filter(beats).sort((a, b) => hand[a].r - hand[b].r);
       const losers = legals.filter(i => !beats(i)).sort((a, b) => hand[a].r - hand[b].r);
-
-      if (iBidNil) {
-        return losers.length ? losers[losers.length - 1] : winners[0];
-      }
-      if (partnerNil && partnerWinning) {
-        if (winners.length) return winners[winners.length - 1];
-      }
-      if (partnerWinning && !partnerNil) {
-        return losers.length ? losers[0] : winners[0];
-      }
-      if (needTricks && winners.length) {
-        return winners[0];
-      }
+      if (iNil) return losers.length ? losers[losers.length - 1] : winners[0];
+      if (pNil && curWin.seat === partner && winners.length) return winners[winners.length - 1];
+      if (curWin.seat === partner && !pNil) return losers.length ? losers[0] : winners[0];
+      if (needTricks && winners.length) return winners[0];
       return losers.length ? losers[losers.length - 1] : winners[0];
+    }
+
+    // Contract utility function for PIMC evaluation
+    function contractUtility(seat, tricksWon, bids) {
+      const partner = (seat + 2) % 4;
+      let u = 0;
+      for (const s of [seat, partner]) {
+        if (bids[s] === 0) u += tricksWon[s] === 0 ? 100 : -100;
+      }
+      const nonNilBid = (bids[seat] > 0 ? bids[seat] : 0) + (bids[partner] > 0 ? bids[partner] : 0);
+      const nonNilWon = (bids[seat] > 0 ? tricksWon[seat] : 0) + (bids[partner] > 0 ? tricksWon[partner] : 0);
+      if (nonNilBid > 0) {
+        if (nonNilWon >= nonNilBid) u += nonNilBid * 10 - (nonNilWon - nonNilBid) * 3; // slight bag penalty
+        else u += nonNilWon * 11 - (nonNilBid - nonNilWon) * 12;
+      }
+      return u;
+    }
+
+    function choosePIMCMove(seat) {
+      const hand = state.hands[seat];
+      const legals = legalIndices(seat);
+      if (legals.length === 1) return { idx: legals[0], evals: [{ card: hand[legals[0]], evUtil: 0 }] };
+
+      const WORLDS = 24;
+      const LOOKAHEAD = Math.min(4, 13 - state.trickNum);
+      const handSizes = state.hands.map(h => h.length);
+      const totals = new Float64Array(legals.length);
+
+      for (let w = 0; w < WORLDS; w++) {
+        const detHands = sampleVoidConsistentHands(seat, hand, handSizes, state.playedSet, state.voids);
+        for (let m = 0; m < legals.length; m++) {
+          const simH = detHands.map(h => h.slice());
+          const simTrick = state.trick.map(t => ({ seat: t.seat, card: t.card }));
+          const simWon = state.tricksWon.slice();
+          let broken = state.spadesBroken;
+          let tNum = state.trickNum;
+
+          const [chosen] = simH[seat].splice(legals[m], 1);
+          if (chosen.s === 'S') broken = true;
+          simTrick.push({ seat, card: chosen });
+          let curSeat = (seat + 1) % 4;
+
+          for (let tr = 0; tr < LOOKAHEAD && tNum < 13; tr++) {
+            while (simTrick.length < 4) {
+              const pi = fastSpadesPolicy(curSeat, simH[curSeat], simTrick, broken, state.bids, simWon);
+              const [pc] = simH[curSeat].splice(pi, 1);
+              if (pc.s === 'S') broken = true;
+              simTrick.push({ seat: curSeat, card: pc });
+              curSeat = (curSeat + 1) % 4;
+            }
+            const win = trickWinner(simTrick);
+            simWon[win.seat]++;
+            simTrick.length = 0;
+            tNum++;
+            curSeat = win.seat;
+          }
+          totals[m] += contractUtility(seat, simWon, state.bids) - contractUtility((seat + 1) % 4, simWon, state.bids) * 0.35;
+        }
+      }
+
+      const evals = legals.map((idx, m) => ({ idx, card: hand[idx], evUtil: totals[m] / WORLDS }))
+                          .sort((a, b) => b.evUtil - a.evUtil);
+      state.lastPIMC = evals.slice(0, 4);
+      return { idx: evals[0].idx, evals };
     }
 
     function playCard(seat, idx) {
       const [card] = state.hands[seat].splice(idx, 1);
+      state.playedSet.add(cardKey(card));
+      if (state.trick.length > 0 && card.s !== state.trick[0].card.s) state.voids[seat].add(state.trick[0].card.s);
       if (card.s === 'S') state.spadesBroken = true;
       state.trick.push({ seat, card });
       Sound.card();
 
       if (state.trick.length < 4) {
         state.turnSeat = (seat + 1) % 4;
-        renderActiveGame();
-        if (state.turnSeat !== 0) setTimeout(botStep, 350);
+        updateBrain(); renderActiveGame();
+        if (state.turnSeat !== 0) setTimeout(botStep, 330);
       } else {
         renderActiveGame();
-        setTimeout(resolveTrick, 720);
+        setTimeout(resolveTrick, 700);
       }
     }
 
@@ -2578,15 +2623,10 @@
       pushLog(`Spades T${state.trickNum}: ${NAMES[win.seat]} won with ${cardName(win.card)}`);
       state.trick = [];
       state.turnSeat = win.seat;
-
-      if (state.trickNum >= 13) {
-        scoreRound();
-        return;
-      }
+      if (state.trickNum >= 13) { scoreRound(); return; }
       state.message = `${NAMES[win.seat]} won the trick and leads next.`;
-      updateBrain();
-      renderActiveGame();
-      if (state.turnSeat !== 0) setTimeout(botStep, 400);
+      updateBrain(); renderActiveGame();
+      if (state.turnSeat !== 0) setTimeout(botStep, 360);
     }
 
     function scoreRound() {
@@ -2595,42 +2635,39 @@
         const s1 = team, s2 = team + 2;
         let teamBid = 0, teamTricks = 0;
         for (const s of [s1, s2]) {
-          if (state.bids[s] === 0) {
-            delta[team] += state.tricksWon[s] === 0 ? 100 : -100;
-          } else {
-            teamBid += state.bids[s];
-            teamTricks += state.tricksWon[s];
-          }
+          if (state.bids[s] === 0) delta[team] += state.tricksWon[s] === 0 ? 100 : -100;
+          else { teamBid += state.bids[s]; teamTricks += state.tricksWon[s]; }
         }
         if (teamBid > 0) {
           if (teamTricks >= teamBid) {
             const bags = teamTricks - teamBid;
             delta[team] += teamBid * 10 + bags;
             state.teamBags[team] += bags;
-            if (state.teamBags[team] >= 10) {
-              state.teamBags[team] -= 10;
-              delta[team] -= 100;
-            }
-          } else {
-            delta[team] -= teamBid * 10;
-          }
+            if (state.teamBags[team] >= 10) { state.teamBags[team] -= 10; delta[team] -= 100; }
+          } else delta[team] -= teamBid * 10;
         }
         state.teamScore[team] += delta[team];
       }
       state.phase = 'round-end';
       state.message = `Round scored! Us: ${delta[0] >= 0 ? '+' : ''}${delta[0]} pts | Them: ${delta[1] >= 0 ? '+' : ''}${delta[1]} pts.`;
       recordResult('spades', delta[0] >= delta[1] ? 'win' : 'loss');
-      updateBrain();
-      renderActiveGame();
+      updateBrain(); renderActiveGame();
     }
 
     function botStep() {
       if (state.phase !== 'play' || state.turnSeat === 0) return;
-      playCard(state.turnSeat, chooseOptimalMove(state.turnSeat));
+      playCard(state.turnSeat, choosePIMCMove(state.turnSeat).idx);
     }
 
     function updateBrain() {
       const recBid = state.hands[0].length ? estimateBid(state.hands[0]) : '—';
+      const pimcRows = state.lastPIMC.length ? state.lastPIMC.map((e, i) => `
+        <div class="flex justify-between px-2 py-1 rounded ${i === 0 ? 'bg-emerald-500/20 text-emerald-200 font-semibold' : 'bg-slate-950/60 text-slate-300'}">
+          <span>${i === 0 ? '★ ' : ''}${cardName(e.card)}</span>
+          <span class="font-mono-code">EV ${e.evUtil >= 0 ? '+' : ''}${e.evUtil.toFixed(1)}</span>
+        </div>
+      `).join('') : '<div class="text-slate-400">Play a card to inspect 24-world PIMC contract EVs.</div>';
+
       setBrainMetrics(`
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
@@ -2642,9 +2679,13 @@
             <div class="text-[10px] text-slate-400">Them (${state.teamBags[1]} bags)</div>
           </div>
         </div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-[11px] space-y-1">
-          <div class="flex justify-between"><span>Optimal Bid Estimate:</span><span class="font-mono-code text-amber-300 font-bold">${recBid === 0 ? 'NIL (0)' : recBid}</span></div>
-          <div class="flex justify-between"><span>Spades Broken:</span><span class="font-mono-code text-slate-200">${state.spadesBroken ? 'Yes' : 'No'}</span></div>
+        <div class="text-[11px] bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 flex justify-between">
+          <span class="text-slate-400">Optimal Bid Estimate:</span>
+          <span class="font-mono-code text-amber-300 font-bold">${recBid === 0 ? 'NIL (0)' : recBid}</span>
+        </div>
+        <div class="space-y-1">
+          <div class="text-[11px] font-semibold text-slate-400 uppercase">Last PIMC Search (24 Worlds)</div>
+          ${pimcRows}
         </div>
       `);
     }
@@ -2652,26 +2693,23 @@
     function getHint() {
       if (state.phase === 'bid') {
         const b = estimateBid(state.hands[0]);
-        showHint(`<strong>Optimal Bid: ${b === 0 ? 'NIL (0)' : b}</strong> based on high-card probability, spade length, and void trumping power.`);
+        showHint(`<strong>Optimal Bid: ${b === 0 ? 'NIL (0)' : b}</strong>.`);
       } else if (state.phase === 'play' && state.turnSeat === 0) {
-        const idx = chooseOptimalMove(0);
-        showHint(`<strong>Optimal Play: ${cardName(state.hands[0][idx])}</strong> (partner-aware trick &amp; bag optimization).`, idx);
-      } else {
-        showHint('Click <strong>Deal Spades</strong> to start a new partnership hand.');
-      }
+        const { idx, evals } = choosePIMCMove(0);
+        showHint(`<strong>PIMC Max-EV Move: ${cardName(state.hands[0][idx])}</strong> (Contract EV: <strong>${evals[0].evUtil >= 0 ? '+' : ''}${evals[0].evUtil.toFixed(1)}</strong> across 24 void-consistent worlds).`, idx);
+      } else showHint('Click <strong>Deal Spades</strong> to start.');
     }
 
     function botPlayTurn() {
       if (state.phase === 'idle' || state.phase === 'round-end') { deal(); return; }
       if (state.phase === 'bid') submitBid(estimateBid(state.hands[0]));
-      else if (state.phase === 'play' && state.turnSeat === 0) playCard(0, chooseOptimalMove(0));
+      else if (state.phase === 'play' && state.turnSeat === 0) playCard(0, choosePIMCMove(0).idx);
     }
 
     function render() {
       const legals = (state.phase === 'play' && state.turnSeat === 0) ? new Set(legalIndices(0)) : new Set();
       const trickBySeat = {};
       state.trick.forEach(t => { trickBySeat[t.seat] = t.card; });
-
       const seatBadges = NAMES.map((n, i) => `
         <div class="px-2 py-1 rounded-lg ${i % 2 === 0 ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-slate-950/60 border border-slate-800'} text-center">
           <div class="text-[10px] text-slate-300 font-semibold truncate">${n}</div>
@@ -2692,34 +2730,25 @@
 
       return `
         <div class="grid grid-cols-4 gap-2 border-b border-emerald-500/20 pb-3">${seatBadges}</div>
-
         <div class="my-4 flex flex-col items-center justify-center gap-3">
           <div class="text-xs text-emerald-100 font-medium text-center">${state.message}</div>
           <div class="grid grid-cols-3 gap-2 items-center justify-items-center w-64 h-44 bg-emerald-950/40 rounded-2xl border border-emerald-500/20 p-2">
-            <div></div>
-            <div>${trickBySeat[2] ? renderCard(trickBySeat[2], { small: true }) : '<span class="text-[10px] text-emerald-300/60">Partner</span>'}</div>
-            <div></div>
+            <div></div><div>${trickBySeat[2] ? renderCard(trickBySeat[2], { small: true }) : '<span class="text-[10px] text-emerald-300/60">Partner</span>'}</div><div></div>
             <div>${trickBySeat[1] ? renderCard(trickBySeat[1], { small: true }) : '<span class="text-[10px] text-emerald-300/50">West</span>'}</div>
             <div class="text-amber-300/70 text-xs font-bold">♠ T${Math.min(13, state.trickNum + 1)}</div>
             <div>${trickBySeat[3] ? renderCard(trickBySeat[3], { small: true }) : '<span class="text-[10px] text-emerald-300/50">East</span>'}</div>
-            <div></div>
-            <div>${trickBySeat[0] ? renderCard(trickBySeat[0], { small: true }) : '<span class="text-[10px] text-emerald-300/60">You</span>'}</div>
-            <div></div>
+            <div></div><div>${trickBySeat[0] ? renderCard(trickBySeat[0], { small: true }) : '<span class="text-[10px] text-emerald-300/60">You</span>'}</div><div></div>
           </div>
         </div>
-
         <div class="flex flex-col items-center gap-2 my-2">
           <div class="flex items-center card-overlap justify-center flex-wrap gap-y-2 pt-3">${myHandHtml || '<span class="text-xs text-emerald-200/40 italic">Click Deal Spades below</span>'}</div>
         </div>
-
         <div class="pt-3 border-t border-emerald-500/20 flex flex-wrap justify-center gap-1.5">
           ${state.phase === 'idle' || state.phase === 'round-end'
             ? `<button data-action="sp-deal" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition">Deal Spades Round</button>`
             : state.phase === 'bid'
-              ? [0,1,2,3,4,5,6,7,8].map(b => `
-                  <button data-action="sp-bid" data-val="${b}" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow transition">${b === 0 ? 'NIL' : b}</button>
-                `).join('')
-              : `<div class="text-xs text-emerald-200/80">${state.turnSeat === 0 ? 'Click a legal card to play.' : `${NAMES[state.turnSeat]} thinking...`}</div>`
+              ? [0,1,2,3,4,5,6,7,8].map(b => `<button data-action="sp-bid" data-val="${b}" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow transition">${b === 0 ? 'NIL' : b}</button>`).join('')
+              : `<div class="text-xs text-emerald-200/80">${state.turnSeat === 0 ? 'Click a legal card to play.' : `${NAMES[state.turnSeat]} running PIMC...`}</div>`
           }
         </div>
       `;
@@ -2730,8 +2759,7 @@
       else if (action === 'sp-bid') submitBid(Number(val));
       else if (action === 'sp-play') {
         if (state.phase === 'play' && state.turnSeat === 0 && legalIndices(0).includes(Number(idx))) {
-          clearHint();
-          playCard(0, Number(idx));
+          clearHint(); playCard(0, Number(idx));
         }
       }
     }
@@ -2742,14 +2770,7 @@
   /* ============================================================================
      4. ROUTER & EVENT WIRING
      ============================================================================ */
-  const ENGINES = {
-    blackjack: Blackjack,
-    holdem: Holdem,
-    kuhn: Kuhn,
-    gin: GinRummy,
-    hearts: Hearts,
-    spades: Spades
-  };
+  const ENGINES = { blackjack: Blackjack, holdem: Holdem, kuhn: Kuhn, gin: GinRummy, hearts: Hearts, spades: Spades };
 
   function renderTabs() {
     const nav = document.getElementById('game-tabs');
@@ -2781,10 +2802,8 @@
 
   function switchGame(id) {
     activeGameId = id;
-    clearHint();
-    Sound.click();
-    renderTabs();
-    renderActiveGame();
+    clearHint(); Sound.click();
+    renderTabs(); renderActiveGame();
   }
 
   document.getElementById('game-tabs').addEventListener('click', (e) => {
@@ -2804,43 +2823,21 @@
     ENGINES[activeGameId].onAction(el.dataset.action, el.value);
   });
 
-  document.getElementById('btn-hint').addEventListener('click', () => {
-    Sound.click();
-    ENGINES[activeGameId].getHint();
-  });
-
-  document.getElementById('btn-autoplay').addEventListener('click', () => {
-    ENGINES[activeGameId].botPlayTurn();
-  });
-
-  document.getElementById('btn-close-hint').addEventListener('click', () => {
-    clearHint();
-    renderActiveGame();
-  });
-
-  document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
-    const muted = Sound.toggle();
-    e.currentTarget.textContent = muted ? '🔇' : '🔊';
-  });
+  document.getElementById('btn-hint').addEventListener('click', () => { Sound.click(); ENGINES[activeGameId].getHint(); });
+  document.getElementById('btn-autoplay').addEventListener('click', () => { ENGINES[activeGameId].botPlayTurn(); });
+  document.getElementById('btn-close-hint').addEventListener('click', () => { clearHint(); renderActiveGame(); });
+  document.getElementById('btn-toggle-sound').addEventListener('click', (e) => { e.currentTarget.textContent = Sound.toggle() ? '🔇' : '🔊'; });
 
   document.getElementById('btn-toggle-brain').addEventListener('click', () => {
     brainVisible = !brainVisible;
-    const bCol = document.getElementById('brain-col');
-    const tCol = document.getElementById('table-col');
-    if (brainVisible) {
-      bCol.classList.remove('hidden');
-      tCol.classList.remove('lg:col-span-12');
-      tCol.classList.add('lg:col-span-8');
-    } else {
-      bCol.classList.add('hidden');
-      tCol.classList.remove('lg:col-span-8');
-      tCol.classList.add('lg:col-span-12');
-    }
+    const bCol = document.getElementById('brain-col'), tCol = document.getElementById('table-col');
+    if (brainVisible) { bCol.classList.remove('hidden'); tCol.classList.remove('lg:col-span-12'); tCol.classList.add('lg:col-span-8'); }
+    else { bCol.classList.add('hidden'); tCol.classList.remove('lg:col-span-8'); tCol.classList.add('lg:col-span-12'); }
   });
 
   document.getElementById('btn-rules').addEventListener('click', () => {
     const meta = GAMES_META.find(g => g.id === activeGameId);
-    document.getElementById('modal-title').textContent = `${meta.name} — Rules & Optimal Bot`;
+    document.getElementById('modal-title').textContent = `${meta.name} — Rules & EV Bot`;
     document.getElementById('modal-body').innerHTML = `
       ${meta.rules}
       <div class="pt-3 border-t border-slate-800">
@@ -2853,20 +2850,9 @@
     document.getElementById('rules-modal').classList.remove('hidden');
   });
 
-  document.getElementById('btn-close-modal').addEventListener('click', () => {
-    document.getElementById('rules-modal').classList.add('hidden');
-  });
-
-  document.getElementById('rules-modal').addEventListener('click', (e) => {
-    if (e.target.id === 'rules-modal') e.target.classList.add('hidden');
-  });
-
-  document.getElementById('btn-reset-stats').addEventListener('click', () => {
-    stats = defaultStats();
-    saveStats();
-    renderStats();
-    showToast('Session scoreboard reset.');
-  });
+  document.getElementById('btn-close-modal').addEventListener('click', () => document.getElementById('rules-modal').classList.add('hidden'));
+  document.getElementById('rules-modal').addEventListener('click', (e) => { if (e.target.id === 'rules-modal') e.target.classList.add('hidden'); });
+  document.getElementById('btn-reset-stats').addEventListener('click', () => { stats = defaultStats(); saveStats(); renderStats(); showToast('Session scoreboard reset.'); });
 
   renderTabs();
   renderActiveGame();

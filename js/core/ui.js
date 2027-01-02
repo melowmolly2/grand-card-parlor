@@ -7,11 +7,75 @@ let hintCardIdx = null;
 let brainLogs = [];
 let stats = {};
 let allGameIds = [];
+let botDifficulty = 'max'; // 'casual' | 'club' | 'max'
+let moveAudit = {}; // { [gameId]: { optimal, total, lastMatch, lastNote } }
 
 export function initUI({ gameIds, onRender }) {
   allGameIds = gameIds;
   renderCallback = onRender;
   stats = loadStats();
+  try {
+    const savedDiff = localStorage.getItem('gcp_diff');
+    if (savedDiff === 'casual' || savedDiff === 'club' || savedDiff === 'max') botDifficulty = savedDiff;
+  } catch (_) {}
+  syncDifficultyUI();
+}
+
+export function getBotDifficulty() { return botDifficulty; }
+export function botNoiseChance() {
+  return botDifficulty === 'casual' ? 0.30 : botDifficulty === 'club' ? 0.12 : 0;
+}
+export function setBotDifficulty(level) {
+  if (level !== 'casual' && level !== 'club' && level !== 'max') return;
+  botDifficulty = level;
+  try { localStorage.setItem('gcp_diff', level); } catch (_) {}
+  syncDifficultyUI();
+  showToast(`Bot difficulty set to ${level === 'max' ? 'EV Max' : level === 'club' ? 'Club' : 'Casual'}`);
+}
+function syncDifficultyUI() {
+  const sel = document.getElementById('bot-difficulty');
+  if (sel) sel.value = botDifficulty;
+  const badge = document.getElementById('brain-diff-badge');
+  if (badge) {
+    badge.textContent = botDifficulty === 'max' ? 'EV Max' : botDifficulty === 'club' ? 'Club' : 'Casual';
+    badge.className = `text-[10px] uppercase tracking-wider px-2 py-0.5 rounded font-semibold border ${
+      botDifficulty === 'max'
+        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+        : botDifficulty === 'club'
+          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+          : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+    }`;
+  }
+}
+
+export function recordMoveAudit(gameId, matched, note = '') {
+  if (!moveAudit[gameId]) moveAudit[gameId] = { optimal: 0, total: 0, lastMatch: null, lastNote: '' };
+  const a = moveAudit[gameId];
+  a.total++;
+  if (matched) a.optimal++;
+  a.lastMatch = matched;
+  a.lastNote = note;
+  renderMoveAudit();
+}
+
+export function renderMoveAudit() {
+  const el = document.getElementById('brain-audit');
+  if (!el) return;
+  const a = moveAudit[activeGameId];
+  if (!a || !a.total) {
+    el.innerHTML = '<div class="text-[11px] text-slate-500 italic">Play moves to track your Solver EV accuracy…</div>';
+    return;
+  }
+  const pct = Math.round((a.optimal / a.total) * 100);
+  const verdict = a.lastMatch
+    ? `<span class="text-emerald-300 font-semibold">✓ Solver Match</span>`
+    : `<span class="text-amber-300 font-semibold">⚡ ${a.lastNote || 'Suboptimal deviation'}</span>`;
+  el.innerHTML = `
+    <div class="flex items-center justify-between text-[11px]">
+      <span class="text-slate-400">Your EV Accuracy: <strong class="${pct >= 80 ? 'text-emerald-300' : pct >= 55 ? 'text-amber-300' : 'text-rose-300'}">${pct}%</strong> (${a.optimal}/${a.total})</span>
+      <span>${verdict}</span>
+    </div>
+  `;
 }
 
 export function setActiveGameId(id) { activeGameId = id; }
@@ -38,8 +102,10 @@ function saveStats() {
 
 export function resetAllStats() {
   stats = defaultStats();
+  moveAudit = {};
   saveStats();
   renderStats();
+  renderMoveAudit();
   showToast('Session scoreboard reset.');
 }
 

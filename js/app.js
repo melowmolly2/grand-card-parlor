@@ -1,145 +1,87 @@
-// Grand Card Parlor — Modular ES Entry Point & 60-Game Registry
-// To add a new game: create js/games/<id>.js exporting { meta, engine }, import it below, and add it to GAME_ENTRIES.
+// Grand Card Parlor — Lazy-Loading ES Entry Point & 60-Game Registry
+// Games are dynamically imported on demand so initial load fetches only ~5 modules instead of 65+.
 
 import { Sound } from './core/sound.js';
 import {
   initUI, setActiveGameId, getActiveGameId,
   resetAllStats, showHint, clearHint,
-  renderActiveGame, renderBrainLog, renderStats
+  renderActiveGame, renderBrainLog, renderStats,
+  setBotDifficulty, recordMoveAudit, renderMoveAudit
 } from './core/ui.js';
 
-import * as blackjack from './games/blackjack.js';
-import * as holdem from './games/holdem.js';
-import * as omaha from './games/omaha.js';
-import * as kuhn from './games/kuhn.js';
-import * as videopoker from './games/videopoker.js';
-import * as threecard from './games/threecard.js';
-import * as baccarat from './games/baccarat.js';
-import * as shortdeck from './games/shortdeck.js';
-import * as fivecarddraw from './games/fivecarddraw.js';
-import * as sevenstud from './games/sevenstud.js';
-import * as paigow from './games/paigow.js';
-import * as caribbean from './games/caribbean.js';
-import * as tienlen from './games/tienlen.js';
-import * as tienlenmb from './games/tienlenmb.js';
-import * as phom from './games/phom.js';
-import * as maubinh from './games/maubinh.js';
-import * as samloc from './games/samloc.js';
-import * as xidach from './games/xidach.js';
-import * as bigtwo from './games/bigtwo.js';
-import * as lieng from './games/lieng.js';
-import * as bacay from './games/bacay.js';
-import * as doudizhu from './games/doudizhu.js';
-import * as koikoi from './games/koikoi.js';
-import * as hearts from './games/hearts.js';
-import * as spades from './games/spades.js';
-import * as euchre from './games/euchre.js';
-import * as bridge from './games/bridge.js';
-import * as ohhell from './games/ohhell.js';
-import * as cribbage from './games/cribbage.js';
-import * as belote from './games/belote.js';
-import * as skat from './games/skat.js';
-import * as pinochle from './games/pinochle.js';
-import * as gin from './games/gin.js';
-import * as durak from './games/durak.js';
-import * as crazy8 from './games/crazy8.js';
-import * as uno from './games/uno.js';
-import * as president from './games/president.js';
-import * as cheat from './games/cheat.js';
-import * as rummy500 from './games/rummy500.js';
-import * as canasta from './games/canasta.js';
-import * as klondike from './games/klondike.js';
-import * as freecell from './games/freecell.js';
-import * as spider from './games/spider.js';
-import * as tripeaks from './games/tripeaks.js';
-import * as pyramid from './games/pyramid.js';
-import * as yukon from './games/yukon.js';
-import * as explodingkittens from './games/explodingkittens.js';
-import * as loveletter from './games/loveletter.js';
-import * as coup from './games/coup.js';
-import * as sushigo from './games/sushigo.js';
-import * as take6 from './games/take6.js';
-import * as nothanks from './games/nothanks.js';
-import * as skull from './games/skull.js';
-import * as cockroach from './games/cockroach.js';
-import * as scout from './games/scout.js';
-import * as lama from './games/lama.js';
-import * as unstableunicorns from './games/unstableunicorns.js';
-import * as tichu from './games/tichu.js';
-import * as hanabi from './games/hanabi.js';
-import * as wizard from './games/wizard.js';
+const APP_VER = '20270114';
 
-const GAME_ENTRIES = [
+export const GAME_MANIFEST = [
   // Casino & Poker
-  { mod: blackjack, cat: 'casino' },
-  { mod: holdem, cat: 'casino' },
-  { mod: shortdeck, cat: 'casino' },
-  { mod: omaha, cat: 'casino' },
-  { mod: fivecarddraw, cat: 'casino' },
-  { mod: sevenstud, cat: 'casino' },
-  { mod: paigow, cat: 'casino' },
-  { mod: caribbean, cat: 'casino' },
-  { mod: kuhn, cat: 'casino' },
-  { mod: videopoker, cat: 'casino' },
-  { mod: threecard, cat: 'casino' },
-  { mod: baccarat, cat: 'casino' },
+  { id: 'blackjack', name: 'Blackjack', icon: '🃏', cat: 'casino' },
+  { id: 'holdem', name: 'Texas Hold’em', icon: '♠️', cat: 'casino' },
+  { id: 'shortdeck', name: 'Short Deck (6+)', icon: '⚡', cat: 'casino' },
+  { id: 'omaha', name: 'Omaha Hold’em (PLO)', icon: '💎', cat: 'casino' },
+  { id: 'fivecarddraw', name: '5-Card Draw', icon: '🃏', cat: 'casino' },
+  { id: 'sevenstud', name: '7-Card Stud', icon: '🎩', cat: 'casino' },
+  { id: 'paigow', name: 'Pai Gow Poker', icon: '🐉', cat: 'casino' },
+  { id: 'caribbean', name: 'Caribbean Stud', icon: '🏝️', cat: 'casino' },
+  { id: 'kuhn', name: 'Kuhn Poker', icon: '⚖️', cat: 'casino' },
+  { id: 'videopoker', name: 'Video Poker', icon: '🎰', cat: 'casino' },
+  { id: 'threecard', name: 'Three Card Poker', icon: '🎰', cat: 'casino' },
+  { id: 'baccarat', name: 'Baccarat', icon: '💎', cat: 'casino' },
   // Vietnamese & Asian
-  { mod: tienlen, cat: 'asian' },
-  { mod: tienlenmb, cat: 'asian' },
-  { mod: phom, cat: 'asian' },
-  { mod: maubinh, cat: 'asian' },
-  { mod: samloc, cat: 'asian' },
-  { mod: xidach, cat: 'asian' },
-  { mod: bigtwo, cat: 'asian' },
-  { mod: lieng, cat: 'asian' },
-  { mod: bacay, cat: 'asian' },
-  { mod: doudizhu, cat: 'asian' },
-  { mod: koikoi, cat: 'asian' },
-  { mod: tichu, cat: 'asian' },
+  { id: 'tienlen', name: 'Tiến Lên', icon: '🐉', cat: 'asian' },
+  { id: 'tienlenmb', name: 'Tiến Lên Miền Bắc', icon: '🐉', cat: 'asian' },
+  { id: 'phom', name: 'Phỏm (Tá Lả)', icon: '🎴', cat: 'asian' },
+  { id: 'maubinh', name: 'Mậu Binh (Chinese Poker)', icon: '🐉', cat: 'asian' },
+  { id: 'samloc', name: 'Sâm Lốc', icon: '🌪️', cat: 'asian' },
+  { id: 'xidach', name: 'Xì Dách', icon: '🧧', cat: 'asian' },
+  { id: 'bigtwo', name: 'Big Two (Đại Lão Nhị)', icon: '🀄', cat: 'asian' },
+  { id: 'lieng', name: 'Liêng (3-Card)', icon: '🔥', cat: 'asian' },
+  { id: 'bacay', name: 'Ba Cây (Bài Cào)', icon: '🧧', cat: 'asian' },
+  { id: 'doudizhu', name: 'Đấu Địa Chủ', icon: '👑', cat: 'asian' },
+  { id: 'koikoi', name: 'Koi-Koi (Hanafuda)', icon: '🌸', cat: 'asian' },
+  { id: 'tichu', name: 'Tichu', icon: '🐉', cat: 'asian' },
   // Trick-Taking & Strategy
-  { mod: hearts, cat: 'trick' },
-  { mod: spades, cat: 'trick' },
-  { mod: euchre, cat: 'trick' },
-  { mod: bridge, cat: 'trick' },
-  { mod: ohhell, cat: 'trick' },
-  { mod: cribbage, cat: 'trick' },
-  { mod: belote, cat: 'trick' },
-  { mod: skat, cat: 'trick' },
-  { mod: pinochle, cat: 'trick' },
-  { mod: wizard, cat: 'trick' },
+  { id: 'hearts', name: 'Hearts', icon: '♥️', cat: 'trick' },
+  { id: 'spades', name: 'Spades', icon: '♠️', cat: 'trick' },
+  { id: 'euchre', name: 'Euchre', icon: '⚜️', cat: 'trick' },
+  { id: 'bridge', name: 'Minibridge', icon: '🌉', cat: 'trick' },
+  { id: 'ohhell', name: 'Oh Hell', icon: '🎯', cat: 'trick' },
+  { id: 'cribbage', name: 'Cribbage', icon: '📌', cat: 'trick' },
+  { id: 'belote', name: 'Belote / Coinche', icon: '⚜️', cat: 'trick' },
+  { id: 'skat', name: 'Skat', icon: '🦅', cat: 'trick' },
+  { id: 'pinochle', name: 'Pinochle', icon: '🎺', cat: 'trick' },
+  { id: 'wizard', name: 'Wizard', icon: '🧙', cat: 'trick' },
   // Shedding, Rummy & Bluffing
-  { mod: gin, cat: 'shedding' },
-  { mod: durak, cat: 'shedding' },
-  { mod: crazy8, cat: 'shedding' },
-  { mod: uno, cat: 'shedding' },
-  { mod: president, cat: 'shedding' },
-  { mod: cheat, cat: 'shedding' },
-  { mod: rummy500, cat: 'shedding' },
-  { mod: canasta, cat: 'shedding' },
+  { id: 'gin', name: 'Gin Rummy', icon: '🍸', cat: 'shedding' },
+  { id: 'durak', name: 'Durak (Podkidnoy)', icon: '🛡️', cat: 'shedding' },
+  { id: 'crazy8', name: 'Crazy Eights', icon: '8️⃣', cat: 'shedding' },
+  { id: 'uno', name: 'UNO', icon: '🌈', cat: 'shedding' },
+  { id: 'president', name: 'President (Daifugō)', icon: '👑', cat: 'shedding' },
+  { id: 'cheat', name: 'Cheat / BS (Nói Dối)', icon: '🤥', cat: 'shedding' },
+  { id: 'rummy500', name: 'Rummy 500', icon: '📚', cat: 'shedding' },
+  { id: 'canasta', name: 'Canasta', icon: '🧺', cat: 'shedding' },
   // Solitaire
-  { mod: klondike, cat: 'solitaire' },
-  { mod: freecell, cat: 'solitaire' },
-  { mod: spider, cat: 'solitaire' },
-  { mod: tripeaks, cat: 'solitaire' },
-  { mod: pyramid, cat: 'solitaire' },
-  { mod: yukon, cat: 'solitaire' },
+  { id: 'klondike', name: 'Klondike Solitaire', icon: '🏔️', cat: 'solitaire' },
+  { id: 'freecell', name: 'FreeCell', icon: '🧩', cat: 'solitaire' },
+  { id: 'spider', name: 'Spider Solitaire', icon: '🕷️', cat: 'solitaire' },
+  { id: 'tripeaks', name: 'TriPeaks Solitaire', icon: '⛰️', cat: 'solitaire' },
+  { id: 'pyramid', name: 'Pyramid Solitaire', icon: '🔺', cat: 'solitaire' },
+  { id: 'yukon', name: 'Yukon Solitaire', icon: '🏔️', cat: 'solitaire' },
   // Party & Modern
-  { mod: explodingkittens, cat: 'party' },
-  { mod: loveletter, cat: 'party' },
-  { mod: coup, cat: 'party' },
-  { mod: sushigo, cat: 'party' },
-  { mod: take6, cat: 'party' },
-  { mod: nothanks, cat: 'party' },
-  { mod: skull, cat: 'party' },
-  { mod: cockroach, cat: 'party' },
-  { mod: scout, cat: 'party' },
-  { mod: lama, cat: 'party' },
-  { mod: unstableunicorns, cat: 'party' },
-  { mod: hanabi, cat: 'party' }
+  { id: 'explodingkittens', name: 'Exploding Kittens', icon: '💣', cat: 'party' },
+  { id: 'loveletter', name: 'Love Letter', icon: '💌', cat: 'party' },
+  { id: 'coup', name: 'Coup', icon: '🗡️', cat: 'party' },
+  { id: 'sushigo', name: 'Sushi Go!', icon: '🍣', cat: 'party' },
+  { id: 'take6', name: '6 Nimmt! (Take 6!)', icon: '🐂', cat: 'party' },
+  { id: 'nothanks', name: 'No Thanks!', icon: '🙅', cat: 'party' },
+  { id: 'skull', name: 'Skull', icon: '💀', cat: 'party' },
+  { id: 'cockroach', name: 'Cockroach Poker', icon: '🪳', cat: 'party' },
+  { id: 'scout', name: 'SCOUT', icon: '🎪', cat: 'party' },
+  { id: 'lama', name: 'L.A.M.A.', icon: '🦙', cat: 'party' },
+  { id: 'unstableunicorns', name: 'Unstable Unicorns', icon: '🦄', cat: 'party' },
+  { id: 'hanabi', name: 'Hanabi', icon: '🎆', cat: 'party' }
 ];
 
 const CATEGORIES = [
-  { id: 'all', label: 'All (60)' },
+  { id: 'all', label: `All (${GAME_MANIFEST.length})` },
   { id: 'favs', label: '★ Favorites' },
   { id: 'party', label: 'Party & Modern' },
   { id: 'casino', label: 'Casino & Poker' },
@@ -149,7 +91,9 @@ const CATEGORIES = [
   { id: 'solitaire', label: 'Solitaire' }
 ];
 
-const REGISTRY = Object.fromEntries(GAME_ENTRIES.map(e => [e.mod.meta.id, e.mod]));
+const MANIFEST_MAP = Object.fromEntries(GAME_MANIFEST.map(g => [g.id, g]));
+const LOADED_MODULES = new Map();
+
 let activeCategory = 'all';
 let searchQuery = '';
 let favorites = new Set();
@@ -157,8 +101,13 @@ try {
   const saved = JSON.parse(localStorage.getItem('gcp_favs') || '[]');
   if (Array.isArray(saved)) favorites = new Set(saved);
 } catch {}
+
 let brainVisible = true;
 let spectateTimer = null;
+let loadSeq = 0;
+let paletteOpen = false;
+let paletteIdx = 0;
+let paletteItems = [];
 
 function saveFavorites() {
   try { localStorage.setItem('gcp_favs', JSON.stringify([...favorites])); } catch {}
@@ -171,6 +120,19 @@ function toggleFavorite(id) {
   Sound.click();
   renderCategories();
   renderTabs();
+  if (paletteOpen) renderPaletteList();
+}
+
+export async function loadGameModule(id) {
+  if (!MANIFEST_MAP[id]) return null;
+  if (LOADED_MODULES.has(id)) return LOADED_MODULES.get(id);
+  const mod = await import(`./games/${id}.js?v=${APP_VER}`);
+  LOADED_MODULES.set(id, mod);
+  return mod;
+}
+
+function getActiveModule() {
+  return LOADED_MODULES.get(getActiveGameId()) || null;
 }
 
 function stopSpectate() {
@@ -197,7 +159,7 @@ function startSpectate() {
     btn.classList.add('bg-rose-600', 'hover:bg-rose-500');
   }
   const step = () => {
-    const mod = REGISTRY[getActiveGameId()];
+    const mod = getActiveModule();
     if (mod) mod.engine.botPlayTurn();
   };
   step();
@@ -224,15 +186,15 @@ function renderTabs() {
   if (!nav) return;
   const activeId = getActiveGameId();
   const q = searchQuery.trim().toLowerCase();
-  let visible = GAME_ENTRIES;
+  let visible = GAME_MANIFEST;
   if (q) {
-    visible = GAME_ENTRIES.filter(({ mod: { meta }, cat }) =>
-      meta.name.toLowerCase().includes(q) || meta.id.toLowerCase().includes(q) || cat.toLowerCase().includes(q)
+    visible = GAME_MANIFEST.filter(g =>
+      g.name.toLowerCase().includes(q) || g.id.toLowerCase().includes(q) || g.cat.toLowerCase().includes(q)
     );
   } else if (activeCategory === 'favs') {
-    visible = GAME_ENTRIES.filter(({ mod: { meta } }) => favorites.has(meta.id));
+    visible = GAME_MANIFEST.filter(g => favorites.has(g.id));
   } else if (activeCategory !== 'all') {
-    visible = GAME_ENTRIES.filter(e => e.cat === activeCategory);
+    visible = GAME_MANIFEST.filter(g => g.cat === activeCategory);
   }
 
   if (!visible.length) {
@@ -240,31 +202,35 @@ function renderTabs() {
     return;
   }
 
-  nav.innerHTML = visible.map(({ mod: { meta } }) => {
-    const active = meta.id === activeId;
-    const isFav = favorites.has(meta.id);
+  nav.innerHTML = visible.map(g => {
+    const active = g.id === activeId;
+    const isFav = favorites.has(g.id);
     return `
-      <button data-tab="${meta.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
+      <button data-tab="${g.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
         active
           ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
           : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-800'
       }">
-        <span>${meta.icon}</span><span>${meta.name}</span>
-        <span data-fav="${meta.id}" title="${isFav ? 'Unpin favorite' : 'Pin favorite'}" class="ml-0.5 text-[11px] leading-none ${isFav ? (active ? 'text-slate-950' : 'text-amber-400') : (active ? 'text-slate-950/50 hover:text-slate-950' : 'text-slate-600 hover:text-amber-300')}">${isFav ? '★' : '☆'}</span>
+        <span>${g.icon}</span><span>${g.name}</span>
+        <span data-fav="${g.id}" title="${isFav ? 'Unpin favorite' : 'Pin favorite'}" class="ml-0.5 text-[11px] leading-none ${isFav ? (active ? 'text-slate-950' : 'text-amber-400') : (active ? 'text-slate-950/50 hover:text-slate-950' : 'text-slate-600 hover:text-amber-300')}">${isFav ? '★' : '☆'}</span>
       </button>
     `;
   }).join('');
 }
 
 function renderGameView(animateSwitch = false) {
-  const mod = REGISTRY[getActiveGameId()];
+  const mod = getActiveModule();
   if (!mod) return;
   const { meta, engine } = mod;
 
-  document.getElementById('active-game-title').textContent = `${meta.icon} ${meta.name}`;
-  document.getElementById('active-bot-badge').textContent = meta.badge;
-  document.getElementById('active-game-sub').textContent = meta.sub;
-  document.getElementById('brain-algo-name').textContent = meta.algo;
+  const titleEl = document.getElementById('active-game-title');
+  const badgeEl = document.getElementById('active-bot-badge');
+  const subEl = document.getElementById('active-game-sub');
+  const algoEl = document.getElementById('brain-algo-name');
+  if (titleEl) titleEl.textContent = `${meta.icon} ${meta.name}`;
+  if (badgeEl) badgeEl.textContent = meta.badge;
+  if (subEl) subEl.textContent = meta.sub;
+  if (algoEl) algoEl.textContent = meta.algo;
 
   const arena = document.getElementById('game-arena');
   if (arena) {
@@ -277,22 +243,116 @@ function renderGameView(animateSwitch = false) {
   }
 
   engine.updateBrain();
+  renderMoveAudit();
   renderStats();
   renderBrainLog();
 }
 
-function switchGame(id) {
-  if (!REGISTRY[id]) return;
+export async function switchGame(id) {
+  if (!MANIFEST_MAP[id]) return;
   stopSpectate();
   setActiveGameId(id);
+  try { localStorage.setItem('gcp_last_game', id); } catch {}
   clearHint();
   Sound.click();
   renderTabs();
+
+  const seq = ++loadSeq;
+  if (!LOADED_MODULES.has(id)) {
+    const info = MANIFEST_MAP[id];
+    const arena = document.getElementById('game-arena');
+    if (arena) {
+      arena.innerHTML = `<div class="flex flex-col items-center justify-center h-full min-h-[380px] gap-2 text-emerald-200"><div class="text-3xl animate-pulse">${info.icon}</div><div class="text-xs font-semibold tracking-wide">Loading ${info.name}…</div></div>`;
+    }
+  }
+  await loadGameModule(id);
+  if (seq !== loadSeq) return;
   renderGameView(true);
 }
 
+// --- Command Palette (Ctrl+K / / Quick Switcher) ---
+function openPalette() {
+  const modal = document.getElementById('quick-switcher-modal');
+  const input = document.getElementById('palette-input');
+  if (!modal) return;
+  paletteOpen = true;
+  paletteIdx = 0;
+  modal.classList.remove('hidden');
+  if (input) { input.value = ''; input.focus?.(); }
+  renderPaletteList();
+}
+
+function closePalette() {
+  const modal = document.getElementById('quick-switcher-modal');
+  if (modal) modal.classList.add('hidden');
+  paletteOpen = false;
+}
+
+function renderPaletteList() {
+  const list = document.getElementById('palette-list');
+  const input = document.getElementById('palette-input');
+  if (!list) return;
+  const q = (input?.value || '').trim().toLowerCase();
+  const matches = GAME_MANIFEST.filter(g =>
+    !q || g.name.toLowerCase().includes(q) || g.id.toLowerCase().includes(q) || g.cat.toLowerCase().includes(q)
+  );
+  // Pin favorites to top of palette
+  matches.sort((a, b) => (favorites.has(b.id) ? 1 : 0) - (favorites.has(a.id) ? 1 : 0));
+  paletteItems = matches;
+  if (paletteIdx >= paletteItems.length) paletteIdx = Math.max(0, paletteItems.length - 1);
+
+  if (!paletteItems.length) {
+    list.innerHTML = '<div class="px-4 py-6 text-center text-xs text-slate-400">No matching games found.</div>';
+    return;
+  }
+
+  list.innerHTML = paletteItems.map((g, i) => {
+    const sel = i === paletteIdx;
+    const isFav = favorites.has(g.id);
+    return `
+      <button data-palette-id="${g.id}" class="w-full px-3.5 py-2 flex items-center justify-between text-left text-xs rounded-lg transition ${
+        sel ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-200 hover:bg-slate-800/80'
+      }">
+        <span class="flex items-center gap-2"><span>${g.icon}</span><span>${g.name}</span></span>
+        <span class="flex items-center gap-2 text-[10px] ${sel ? 'text-slate-900' : 'text-slate-400'}">
+          <span class="uppercase">${g.cat}</span>
+          ${isFav ? '<span class="text-amber-400">★</span>' : ''}
+        </span>
+      </button>
+    `;
+  }).join('');
+}
+
+// --- Post-Move EV Blunder Auditor ---
+function auditPlayerMove(mod, act, idx, btnText) {
+  const skipRe = /(new|deal|next|seat|toggle|cancel|pack|mode|speed|start|reset|sort|flip|pass-turn)/i;
+  if (!act || skipRe.test(act)) return;
+  let hint;
+  try { hint = mod.engine.getHint?.(); } catch { return; }
+  if (!hint) return;
+  const gameId = getActiveGameId();
+
+  if (hint.cardIdx !== null && hint.cardIdx !== undefined && idx !== undefined && !Number.isNaN(idx)) {
+    const matched = idx === hint.cardIdx;
+    recordMoveAudit(gameId, matched, matched ? 'Solver Match' : `Solver preferred #${hint.cardIdx + 1}`);
+    return;
+  }
+  if (hint.html && btnText) {
+    const strongs = [...hint.html.matchAll(/<strong>([^<]+)<\/strong>/gi)].map(m => m[1].trim().toLowerCase());
+    if (!strongs.length) return;
+    const txt = btnText.trim().toLowerCase();
+    const keywords = ['hit', 'stand', 'double', 'split', 'fold', 'call', 'raise', 'check', 'pass', 'play', 'draw', 'take', 'challenge', 'allow', 'block', 'neigh', 'nope', 'steal', 'tax', 'coup', 'income', 'aid', 'discard', 'knock', 'gin'];
+    const btnKw = keywords.find(k => txt.includes(k));
+    const hintKw = keywords.find(k => strongs.some(s => s.includes(k)));
+    if (btnKw && hintKw) {
+      const matched = btnKw === hintKw;
+      recordMoveAudit(gameId, matched, matched ? 'Solver Match' : `Solver preferred ${hintKw.toUpperCase()}`);
+    }
+  }
+}
+
 function openRulesModal() {
-  const mod = REGISTRY[getActiveGameId()];
+  const mod = getActiveModule();
   if (!mod) return;
   const { meta } = mod;
   document.getElementById('modal-title').textContent = `${meta.icon} ${meta.name} — Rules & Solver`;
@@ -306,7 +366,7 @@ function openRulesModal() {
       <p class="text-slate-300">${meta.rules}</p>
     </div>
     <div class="pt-2 border-t border-slate-800 text-xs text-slate-400">
-      Tip: Use <strong>Optimal Hint</strong> to see the bot's top EV move without playing it, or <strong>Bot Play Turn</strong> to let the solver execute your move automatically.
+      Tip: Press <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">Ctrl+K</kbd> or <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">/</kbd> anytime to jump between all 60 games.
     </div>
   `;
   document.getElementById('rules-modal').classList.remove('hidden');
@@ -333,6 +393,43 @@ function bindEvents() {
     });
   }
 
+  const openPalBtn = document.getElementById('btn-open-palette');
+  if (openPalBtn) openPalBtn.addEventListener('click', openPalette);
+
+  const palModal = document.getElementById('quick-switcher-modal');
+  if (palModal) {
+    palModal.addEventListener('click', (e) => {
+      if (e.target.id === 'quick-switcher-modal') closePalette();
+      const item = e.target.closest?.('[data-palette-id]');
+      if (item) {
+        closePalette();
+        switchGame(item.dataset.paletteId);
+      }
+    });
+  }
+  const palInput = document.getElementById('palette-input');
+  if (palInput) {
+    palInput.addEventListener('input', () => { paletteIdx = 0; renderPaletteList(); });
+    palInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); paletteIdx = Math.min(paletteItems.length - 1, paletteIdx + 1); renderPaletteList(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); paletteIdx = Math.max(0, paletteIdx - 1); renderPaletteList(); }
+      else if (e.key === 'Enter' && paletteItems[paletteIdx]) { e.preventDefault(); const id = paletteItems[paletteIdx].id; closePalette(); switchGame(id); }
+      else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (paletteOpen) closePalette(); else openPalette();
+    } else if (e.key === '/' && !paletteOpen && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      openPalette();
+    } else if (e.key === 'Escape' && paletteOpen) {
+      closePalette();
+    }
+  });
+
   document.getElementById('game-tabs').addEventListener('click', (e) => {
     const favBtn = e.target.closest('[data-fav]');
     if (favBtn) {
@@ -350,12 +447,23 @@ function bindEvents() {
     const act = el.dataset.action;
     const rawIdx = el.dataset.idx;
     const idx = rawIdx !== undefined && rawIdx !== '' ? Number(rawIdx) : undefined;
-    const mod = REGISTRY[getActiveGameId()];
-    if (mod) mod.engine.onAction(act, idx);
+    const mod = getActiveModule();
+    if (mod) {
+      auditPlayerMove(mod, act, idx, el.textContent || '');
+      mod.engine.onAction(act, idx);
+    }
   });
 
+  const diffSel = document.getElementById('bot-difficulty');
+  if (diffSel) {
+    diffSel.addEventListener('change', (e) => {
+      Sound.click();
+      setBotDifficulty(e.target.value);
+    });
+  }
+
   document.getElementById('btn-hint').addEventListener('click', () => {
-    const mod = REGISTRY[getActiveGameId()];
+    const mod = getActiveModule();
     if (!mod) return;
     Sound.click();
     const h = mod.engine.getHint();
@@ -363,7 +471,7 @@ function bindEvents() {
   });
 
   document.getElementById('btn-autoplay').addEventListener('click', () => {
-    const mod = REGISTRY[getActiveGameId()];
+    const mod = getActiveModule();
     if (!mod) return;
     Sound.click();
     mod.engine.botPlayTurn();
@@ -416,10 +524,17 @@ function bindEvents() {
 }
 
 initUI({
-  gameIds: GAME_ENTRIES.map(e => e.mod.meta.id),
+  gameIds: GAME_MANIFEST.map(g => g.id),
   onRender: () => renderGameView(false)
 });
 bindEvents();
 renderCategories();
+
+let initialId = 'blackjack';
+try {
+  const last = localStorage.getItem('gcp_last_game');
+  if (last && MANIFEST_MAP[last]) initialId = last;
+} catch {}
+setActiveGameId(initialId);
 renderTabs();
-renderGameView(true);
+loadGameModule(initialId).then(() => renderGameView(true));

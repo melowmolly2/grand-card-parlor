@@ -6,10 +6,12 @@ import {
   initUI, setActiveGameId, getActiveGameId,
   resetAllStats, showHint, clearHint,
   renderActiveGame, renderBrainLog, renderStats,
-  setBotDifficulty, recordMoveAudit, renderMoveAudit
+  setBotDifficulty, recordMoveAudit, renderMoveAudit,
+  getLastRoundEndAt, clearLastRoundEndAt
 } from './core/ui.js';
 
-const APP_VER = '20270114';
+const APP_VER = '20270115';
+const SPECTATE_RESULT_PAUSE_MS = 2600;
 
 export const GAME_MANIFEST = [
   // Casino & Poker
@@ -150,6 +152,7 @@ function stopSpectate() {
 
 function startSpectate() {
   stopSpectate();
+  clearLastRoundEndAt();
   const speedEl = document.getElementById('spectate-speed');
   const ms = speedEl ? Number(speedEl.value) || 380 : 380;
   const btn = document.getElementById('btn-spectate');
@@ -160,7 +163,18 @@ function startSpectate() {
   }
   const step = () => {
     const mod = getActiveModule();
-    if (mod) mod.engine.botPlayTurn();
+    if (!mod) return;
+    const endAt = getLastRoundEndAt();
+    if (endAt > 0) {
+      const rem = SPECTATE_RESULT_PAUSE_MS - (Date.now() - endAt);
+      if (rem > 0) {
+        if (btn) btn.innerHTML = `<span>⏳</span><span>Next (${(rem / 1000).toFixed(1)}s)</span>`;
+        return;
+      }
+      clearLastRoundEndAt();
+      if (btn) btn.innerHTML = '<span>⏹</span><span>Stop Bots</span>';
+    }
+    mod.engine.botPlayTurn();
   };
   step();
   spectateTimer = setInterval(step, ms);
@@ -473,6 +487,7 @@ function bindEvents() {
   document.getElementById('btn-autoplay').addEventListener('click', () => {
     const mod = getActiveModule();
     if (!mod) return;
+    clearLastRoundEndAt();
     Sound.click();
     mod.engine.botPlayTurn();
   });

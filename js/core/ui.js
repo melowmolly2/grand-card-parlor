@@ -9,6 +9,10 @@ let stats = {};
 let allGameIds = [];
 let botDifficulty = 'max'; // 'casual' | 'club' | 'max'
 let moveAudit = {}; // { [gameId]: { optimal, total, lastMatch, lastNote } }
+let lastRoundEndAt = 0;
+
+export function getLastRoundEndAt() { return lastRoundEndAt; }
+export function clearLastRoundEndAt() { lastRoundEndAt = 0; }
 
 export function initUI({ gameIds, onRender }) {
   allGameIds = gameIds;
@@ -146,6 +150,7 @@ export function triggerTableShake() {
 }
 
 export function recordResult(gameId, res) {
+  lastRoundEndAt = Date.now();
   if (!stats[gameId]) stats[gameId] = { w: 0, l: 0, t: 0 };
   if (res === 'win') { stats[gameId].w++; Sound.win(); triggerWinConfetti(); }
   else if (res === 'loss') { stats[gameId].l++; Sound.lose(); triggerTableShake(); }

@@ -90,14 +90,37 @@ export const engine = (() => {
     if (state.turn !== 0) state.timer = setTimeout(runBotSend, 640);
   }
 
+  function probClaimTrue(observerIdx, claimId) {
+    const obs = state.seats[observerIdx];
+    let seenClaim = obs.hand.filter(c => c === claimId).length;
+    let seenTotal = obs.hand.length;
+    for (const s of state.seats) {
+      seenClaim += s.penalties.filter(c => c === claimId).length;
+      seenTotal += s.penalties.length;
+    }
+    const unseenClaim = Math.max(0, 8 - seenClaim);
+    const unseenTotal = Math.max(1, 48 - seenTotal);
+    if (unseenClaim === 0) return 0; // 100% guaranteed bluff!
+    const baseAvailability = unseenClaim / unseenTotal; // ~0.167 normally
+    // Bayesian update assuming ~55% truth prior scaled by card availability
+    const priorTruth = 0.55;
+    const availRatio = Math.min(1.6, baseAvailability / (1 / 6));
+    return Math.max(0.05, Math.min(0.95, priorTruth * availRatio));
+  }
+
   function runBotSend() {
     if (state.phase !== 'send' || state.turn === 0) return;
     const s = state.seats[state.turn];
-    const card = s.hand.pop();
     const targets = state.seats.filter(x => x.idx !== s.idx);
+    // Target rival closest to 4 of a kind
     const tgt = targets.sort((a, b) => maxPenalty(b) - maxPenalty(a))[0];
+    // Pick a card that hurts target most if possible
+    let cardIdx = s.hand.findIndex(c => countOf(tgt, c) >= 2);
+    if (cardIdx < 0) cardIdx = Math.floor(Math.random() * s.hand.length);
+    const card = s.hand.splice(cardIdx, 1)[0];
+    // Mix truth (55%) vs strategic bluff (45%) on a critter not exhausted
     const bluff = Math.random() < 0.45;
-    const claim = bluff ? CRITTERS[Math.floor(Math.random() * CRITTERS.length)].id : card;
+    const claim = bluff ? CRITTERS.filter(c => c.id !== card)[Math.floor(Math.random() * (CRITTERS.length - 1))].id : card;
     state.offer = { from: s.idx, to: tgt.idx, real: card, claim };
     animateCardFlight(s.idx, '🃏', false);
     if (tgt.idx === 0) {
@@ -105,8 +128,8 @@ export const engine = (() => {
       state.status = `${s.name} passes you a card claiming it's a ${CMAP[claim].icon} ${CMAP[claim].name}! True or False?`;
       renderActiveGame();
     } else {
-      const botCallsTrue = countOf(tgt, claim) >= 2 ? false : Math.random() < 0.52;
-      state.timer = setTimeout(() => resolveGuess(botCallsTrue), 600);
+      const pTrue = probClaimTrue(tgt.idx, claim);
+      state.timer = setTimeout(() => resolveGuess(pTrue >= 0.50), 600);
     }
   }
 
@@ -119,23 +142,26 @@ export const engine = (() => {
     state.phase = 'guess';
     state.status = `Waiting for ${state.seats[targetIdx].name} to call True or False...`;
     renderActiveGame();
-    const tgt = state.seats[targetIdx];
-    const botCallsTrue = countOf(tgt, claimId) >= 2 ? Math.random() < 0.35 : Math.random() < 0.55;
-    state.timer = setTimeout(() => resolveGuess(botCallsTrue), 620);
+    const pTrue = probClaimTrue(targetIdx, claimId);
+    state.timer = setTimeout(() => resolveGuess(pTrue >= 0.50), 620);
   }
 
   function updateBrain() {
     const me = state.seats[0];
+    const pTrue = state.phase === 'guess' && state.offer ? (probClaimTrue(0, state.offer.claim) * 100).toFixed(0) : null;
     setBrainMetrics(`
       <div class="grid grid-cols-2 gap-2">
         <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-rose-300">${me ? maxPenalty(me) : 0} / 4</div><div class="text-[10px] text-slate-400">Your Max Same Critter</div></div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-emerald-300">${me ? me.hand.length : 0}</div><div class="text-[10px] text-slate-400">Cards Left</div></div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-amber-300">${pTrue !== null ? `${pTrue}%` : (me ? me.hand.length : 0)}</div><div class="text-[10px] text-slate-400">${pTrue !== null ? 'Bayesian P(Claim True)' : 'Cards Left'}</div></div>
       </div>
     `);
   }
 
   function getHint() {
-    if (state.phase === 'guess') return { html: 'If you already have 2+ of the claimed critter, bluffing is slightly more dangerous — lean <strong>False</strong>!' };
+    if (state.phase === 'guess' && state.offer) {
+      const p = probClaimTrue(0, state.offer.claim);
+      return { html: `Bayesian truth odds from unseen copies: <strong>${(p * 100).toFixed(0)}%</strong> — call <strong>${p >= 0.5 ? 'TRUE' : 'FALSE'}</strong>!` };
+    }
     if (state.phase === 'send') return { html: 'Pass a critter that a rival already has 2–3 of!' };
     return { html: 'Click a critter to make your claim (truth or bluff).' };
   }

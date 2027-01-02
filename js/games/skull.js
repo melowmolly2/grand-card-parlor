@@ -173,12 +173,49 @@ export const engine = (() => {
     renderActiveGame();
   }
 
+  function rivalSkullProb(rival) {
+    if (!rival || rival.dead || rival.skulls <= 0 || rival.stack.length <= 0) return 0;
+    const totalOwned = rival.roses + rival.skulls;
+    const revRoses = rival.revealed.filter(c => c === 'rose').length;
+    const remTotal = Math.max(1, totalOwned - revRoses);
+    // Probability the top hidden coaster on rival's stack is their Skull
+    return Math.min(1, rival.skulls / remTotal);
+  }
+
+  function bidSurvivalProb(observerIdx, targetBid) {
+    const me = state.seats[observerIdx];
+    if (!me) return 0;
+    // Must flip own stack first — if we placed a Skull on our own stack, survival is 0!
+    if (me.stack.includes('skull')) return 0;
+    const needRivals = Math.max(0, targetBid - me.stack.length);
+    if (needRivals === 0) return 1;
+    // Sort rival coasters by safest first (lowest skull probability)
+    const rivalProbs = [];
+    for (const r of alive()) {
+      if (r.idx === observerIdx) continue;
+      const pSkull = rivalSkullProb(r);
+      for (let k = 0; k < r.stack.length; k++) {
+        // Each additional flip from same rival has slightly higher conditional skull risk
+        rivalProbs.push(Math.min(0.95, pSkull * (1 + k * 0.25)));
+      }
+    }
+    rivalProbs.sort((a, b) => a - b);
+    if (needRivals > rivalProbs.length) return 0;
+    let surv = 1;
+    for (let i = 0; i < needRivals; i++) surv *= (1 - rivalProbs[i]);
+    return surv;
+  }
+
   function botFlipStep() {
     if (state.phase !== 'flip') return;
     const b = state.seats[state.bidder];
     if (b.stack.length > 0) { flipFrom(b.idx); return; }
     const cands = alive().filter(p => p.idx !== b.idx && p.stack.length > 0);
-    if (cands.length) flipFrom(cands[Math.floor(Math.random() * cands.length)].idx);
+    if (cands.length) {
+      // Pick rival with lowest posterior skull probability!
+      cands.sort((a, c) => rivalSkullProb(a) - rivalSkullProb(c));
+      flipFrom(cands[0].idx);
+    }
   }
 
   function runBot() {
@@ -188,9 +225,14 @@ export const engine = (() => {
     if (state.phase === 'place') {
       const remR = s.roses - s.stack.filter(c => c === 'rose').length;
       const remS = s.skulls - s.stack.filter(c => c === 'skull').length;
-      if (allHaveOne && Math.random() < 0.42 && totalStack() >= 2) {
-        startOrRaiseBid(s.idx, Math.min(totalStack(), 1 + (Math.random() < 0.4 ? 1 : 0)));
-      } else if (remR > 0 && (remS === 0 || Math.random() < 0.65)) {
+      const nextBid = Math.min(totalStack(), Math.max(1, s.stack.length + 1));
+      const pSurv = bidSurvivalProb(s.idx, nextBid);
+      const thresh = s.pts === 1 ? 0.44 : 0.56;
+      if (allHaveOne && !s.stack.includes('skull') && pSurv >= thresh && totalStack() >= 2) {
+        startOrRaiseBid(s.idx, nextBid);
+      } else if (remS > 0 && s.stack.length === 0 && Math.random() < 0.30) {
+        placeCoaster(s.idx, 'skull');
+      } else if (remR > 0) {
         placeCoaster(s.idx, 'rose');
       } else if (remS > 0) {
         placeCoaster(s.idx, 'skull');
@@ -198,27 +240,35 @@ export const engine = (() => {
         startOrRaiseBid(s.idx, Math.min(totalStack(), state.bid + 1));
       }
     } else {
-      const maxSafe = Math.max(1, Math.floor(totalStack() * 0.6));
-      if (state.bid < maxSafe && Math.random() < 0.45) startOrRaiseBid(s.idx, state.bid + 1);
+      const nextBid = state.bid + 1;
+      const pSurv = bidSurvivalProb(s.idx, nextBid);
+      const thresh = s.pts === 1 ? 0.42 : 0.52;
+      if (nextBid <= totalStack() && pSurv >= thresh) startOrRaiseBid(s.idx, nextBid);
       else passBid(s.idx);
     }
   }
 
   function updateBrain() {
     const tot = totalStack();
-    const me = state.seats[0];
+    const nextB = Math.min(tot, Math.max(1, state.bid + 1));
+    const pSurv = tot > 0 ? (bidSurvivalProb(0, state.phase === 'flip' ? state.bid : nextB) * 100).toFixed(0) : '0';
     setBrainMetrics(`
       <div class="grid grid-cols-2 gap-2">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold ${Number(pSurv) >= 50 ? 'text-emerald-300' : 'text-rose-400'}">${pSurv}%</div><div class="text-[10px] text-slate-400">Bid ${state.phase === 'flip' ? state.bid : nextB} Survival Prob</div></div>
         <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-amber-300">${state.bid} / ${tot}</div><div class="text-[10px] text-slate-400">Current Bid / Stacks</div></div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-emerald-300">${me ? me.pts : 0} / 2</div><div class="text-[10px] text-slate-400">Your Wins</div></div>
       </div>
     `);
   }
 
   function getHint() {
-    if (state.phase === 'place') return { html: 'Open with a <strong>🌸 Rose</strong> to bluff safely, or plant a <strong>💀 Skull</strong> to trap aggressive bidders!' };
-    if (state.phase === 'bid') return { html: state.bid >= totalStack() - 1 ? 'Bid is very high — <strong>Pass</strong> and force them to flip.' : 'Consider raising +1 if you only placed Roses.' };
-    if (state.phase === 'flip') return { html: state.seats[0].stack.length ? 'Flip <strong>your own stack</strong> first.' : 'Pick a rival with mostly Roses!' };
+    const pNext = (bidSurvivalProb(0, state.bid + 1) * 100).toFixed(0);
+    if (state.phase === 'place') return { html: state.seats[0].stack.includes('skull') ? 'You planted a 💀 Skull — keep stacking or bait rivals into bidding!' : `Next bid survival odds: <strong>${pNext}%</strong>. Bid when ≥55%, else add a 🌸 Rose.` };
+    if (state.phase === 'bid') return { html: Number(pNext) >= 52 ? `Raising to ${state.bid + 1} has <strong>${pNext}%</strong> survival odds — <strong>Raise</strong>!` : `Survival odds drop to <strong>${pNext}%</strong> — <strong>Pass</strong> and let them risk the Skull.` };
+    if (state.phase === 'flip') {
+      if (state.seats[0].stack.length) return { html: 'Flip <strong>your own stack</strong> first.' };
+      const safest = alive().filter(p => p.idx !== 0 && p.stack.length > 0).sort((a, b) => rivalSkullProb(a) - rivalSkullProb(b))[0];
+      return { html: safest ? `Safest rival to flip: <strong>${safest.name}</strong> (${((1 - rivalSkullProb(safest)) * 100).toFixed(0)}% Rose odds).` : 'Pick a rival stack!' };
+    }
     return { html: 'Click <strong>New Game</strong>.' };
   }
 

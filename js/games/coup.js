@@ -31,6 +31,32 @@ export const engine = (() => {
   };
 
   function alive() { return state.seats.filter(s => s.inf.length > 0); }
+  function probActorHasRole(observerIdx, actorIdx, role) {
+    const obs = state.seats[observerIdx];
+    const actor = state.seats[actorIdx];
+    if (!obs || !actor || !actor.inf.length) return 0;
+    let knownRole = obs.inf.filter(r => r === role).length;
+    let knownTotal = obs.inf.length;
+    for (const s of state.seats) {
+      knownRole += s.lost.filter(r => r === role).length;
+      knownTotal += s.lost.length;
+    }
+    const k = Math.max(0, 3 - knownRole);
+    const U = Math.max(1, 15 - knownTotal);
+    const h = actor.inf.length;
+    if (k === 0) return 0; // 100% caught bluff!
+    if (U <= h) return 1;
+    // Exact hypergeometric: 1 - C(U-k, h) / C(U, h)
+    const pNone = h === 1
+      ? Math.max(0, U - k) / U
+      : (Math.max(0, U - k) * Math.max(0, U - k - 1)) / (U * Math.max(1, U - 1));
+    return Math.max(0, Math.min(1, 1 - pNone));
+  }
+
+  function deadCopiesOf(role) {
+    return state.seats.reduce((sum, s) => sum + s.lost.filter(r => r === role).length, 0);
+  }
+
   function nextAlive(from) {
     const n = state.seats.length;
     for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (state.seats[i].inf.length > 0) return i; }
@@ -128,9 +154,14 @@ export const engine = (() => {
       state.status = `${actor.name} claims ${ROLES[claimRole].name} (${act.toUpperCase()})! Challenge or Allow?`;
       renderActiveGame(); return;
     }
-    // User acted with a claim: bots may challenge
+    // User acted with a claim: bots challenge using exact hypergeometric card-counting!
     if (seatIdx === 0 && claimRole) {
-      const challenger = rivals.find(b => Math.random() < 0.28);
+      const challenger = rivals.find(b => {
+        const pHas = probActorHasRole(b.idx, 0, claimRole);
+        if (pHas === 0) return true; // 100% proven lie!
+        const thresh = act === 'assassinate' && tgt?.idx === b.idx ? 0.36 : 0.22;
+        return pHas < thresh && Math.random() < 0.65;
+      });
       if (challenger) {
         if (actor.inf.includes(claimRole)) {
           pushLog(`✅ ${challenger.name} challenged your ${ROLES[claimRole].name} — you PROVED it!`);
@@ -175,23 +206,34 @@ export const engine = (() => {
     if (s.inf.includes('duke')) return 'tax';
     if (s.inf.includes('assassin') && s.coins >= 3) return 'assassinate';
     if (s.inf.includes('captain') && alive().some(o => o.idx !== seatIdx && o.coins >= 2)) return 'steal';
-    return Math.random() < 0.35 ? 'tax' : 'aid'; // occasional Duke bluff
+    // Only bluff Duke if fewer than 2 Dukes are already dead!
+    if (deadCopiesOf('duke') < 2 && Math.random() < 0.38) return 'tax';
+    return 'aid';
   }
 
   function runBot() { if (state.phase === 'play' && state.turn !== 0) declareAction(state.turn, bestAction(state.turn)); }
 
   function updateBrain() {
     const me = state.seats[0] || { coins: 0, inf: [] };
+    const pHas = state.phase === 'respond' && state.pending?.claimRole
+      ? (probActorHasRole(0, state.pending.actorIdx, state.pending.claimRole) * 100).toFixed(0) : null;
     setBrainMetrics(`
       <div class="grid grid-cols-2 gap-2">
         <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-amber-300">🪙 ${me.coins}</div><div class="text-[10px] text-slate-400">Your Coins (7 = Coup)</div></div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-emerald-300">${alive().length} / ${state.playerCount}</div><div class="text-[10px] text-slate-400">Players Alive</div></div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold ${pHas !== null && Number(pHas) < 25 ? 'text-rose-400' : 'text-emerald-300'}">${pHas !== null ? `${pHas}%` : `${alive().length} / ${state.playerCount}`}</div><div class="text-[10px] text-slate-400">${pHas !== null ? 'P(Actor Has Role)' : 'Players Alive'}</div></div>
       </div>
     `);
   }
 
   function getHint() {
-    if (state.phase === 'respond') return { html: state.pending?.act === 'assassinate' && state.pending.tgtIdx === 0 ? '<strong>Block (Contessa)</strong> or <strong>Challenge</strong> to stay alive!' : '<strong>Allow</strong> unless you hold 2+ copies of that role.' };
+    if (state.phase === 'respond' && state.pending) {
+      const p = probActorHasRole(0, state.pending.actorIdx, state.pending.claimRole);
+      if (p === 0) return { html: `<strong>CHALLENGE!</strong> All 3 copies of ${ROLES[state.pending.claimRole].name} are accounted for — 100% bluff!` };
+      if (state.pending.act === 'assassinate' && state.pending.tgtIdx === 0) {
+        return { html: p < 0.30 ? `Only <strong>${(p * 100).toFixed(0)}%</strong> chance they hold Assassin — <strong>Challenge</strong> (or Block with Contessa)!` : `<strong>Block (Contessa)</strong> (${(p * 100).toFixed(0)}% chance they hold Assassin).` };
+      }
+      return { html: p < 0.24 ? `Only <strong>${(p * 100).toFixed(0)}%</strong> chance they hold ${ROLES[state.pending.claimRole].name} — <strong>Challenge</strong>!` : `<strong>Allow</strong> (${(p * 100).toFixed(0)}% chance they hold it).` };
+    }
     if (state.phase !== 'play') return { html: 'Click <strong>New Game</strong>.' };
     if (state.turn !== 0) return { html: 'Wait for bots.' };
     return { html: `Optimal EV move: <strong>${bestAction(0).toUpperCase()}</strong>.` };

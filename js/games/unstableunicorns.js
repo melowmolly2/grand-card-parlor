@@ -116,9 +116,11 @@ export const engine = (() => {
       return;
     }
 
-    // Bot Neigh chance
+    // Threat-weighted Bot Neigh: only Neigh lethal plays (winning Unicorn, Steal/Poison against leader/self)
     if (seatIdx === 0) {
-      const nBot = state.seats.find(b => b.idx !== 0 && b.hand.includes('neigh') && Math.random() < 0.35);
+      const mySt = s.stable.length;
+      const highThreat = (CARDS[type].type === 'unicorn' && mySt >= 5) || type === 'steal' || type === 'poison' || (type === 'swap' && mySt >= 4);
+      const nBot = state.seats.find(b => b.idx !== 0 && b.hand.includes('neigh') && (highThreat ? Math.random() < 0.72 : Math.random() < 0.12));
       if (nBot) {
         nBot.hand.splice(nBot.hand.indexOf('neigh'), 1);
         Sound.click();
@@ -163,40 +165,63 @@ export const engine = (() => {
     if (state.turn !== 0) state.timer = setTimeout(runBot, 600);
   }
 
+  function bestUnicornPlay(seatIdx) {
+    const s = state.seats[seatIdx];
+    const rivals = state.seats.filter(x => x.idx !== seatIdx);
+    const leader = [...rivals].sort((a, b) => b.stable.length - a.stable.length)[0];
+    let bestIdx = -1, bestVal = -1e9;
+    for (let i = 0; i < s.hand.length; i++) {
+      const t = s.hand[i];
+      if (t === 'neigh') continue;
+      let val = 0;
+      if (CARDS[t].type === 'unicorn') val = s.stable.length >= 6 ? 100 : 12;
+      else if (t === 'steal' && leader && leader.stable.length > 0) val = s.stable.length >= 6 ? 100 : (16 + leader.stable.length * 2.5);
+      else if (t === 'poison' && leader && leader.stable.length > 0) val = leader.stable.length >= 5 ? 24 : 9 + leader.stable.length;
+      else if (t === 'luck') val = s.hand.length <= 2 ? 11 : 6;
+      else if (t === 'swap' && leader) val = (leader.hand.length - s.hand.length) * 3.5;
+      if (val > bestVal) { bestVal = val; bestIdx = i; }
+    }
+    return bestVal > 0 ? bestIdx : -1;
+  }
+
   function runBot() {
     if (state.phase !== 'play' || state.turn === 0) return;
-    const s = state.seats[state.turn];
-    const order = ['steal', 'poison', 'basic', 'narwhal', 'llama', 'luck', 'swap'];
-    for (const k of order) {
-      const i = s.hand.indexOf(k);
-      if (i >= 0) { playCard(s.idx, i); return; }
-    }
-    drawTurn(s.idx);
+    const i = bestUnicornPlay(state.turn);
+    if (i >= 0) playCard(state.turn, i);
+    else drawTurn(state.turn);
   }
 
   function updateBrain() {
     const me = state.seats[0];
+    const maxRival = Math.max(0, ...state.seats.slice(1).map(b => b.stable.length));
     setBrainMetrics(`
       <div class="grid grid-cols-2 gap-2">
         <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-fuchsia-300">${me ? me.stable.length : 0} / 7</div><div class="text-[10px] text-slate-400">Your Stable</div></div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-sky-300">${state.deck.length}</div><div class="text-[10px] text-slate-400">Deck Left</div></div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold ${maxRival >= 5 ? 'text-rose-400' : 'text-amber-300'}">${maxRival} / 7</div><div class="text-[10px] text-slate-400">Top Rival Threat</div></div>
       </div>
     `);
   }
 
   function getHint() {
-    if (state.phase === 'neigh') return { html: 'If it steals/destroys your Unicorn or puts a bot near 7, hit <strong>Neigh!</strong>' };
+    if (state.phase === 'neigh' && state.pending) {
+      const actor = state.seats[state.pending.seatIdx];
+      const urgent = actor.stable.length >= 5 || state.pending.type === 'steal' || state.pending.type === 'poison';
+      return { html: urgent ? `High-impact play by ${actor.name} — hit <strong>Neigh!</strong>` : `Low threat — save your Neigh and click <strong>Allow</strong>.` };
+    }
     if (state.phase !== 'play') return { html: 'Click <strong>New Game</strong>.' };
-    const me = state.seats[0];
-    const i = me.hand.findIndex(c => c !== 'neigh');
-    return i >= 0 ? { html: `Play <strong>${CARDS[me.hand[i]].name}</strong>!`, cardIdx: i } : { html: 'Click <strong>Draw Card</strong>.' };
+    const i = bestUnicornPlay(0);
+    return i >= 0 ? { html: `Optimal tempo play: <strong>${CARDS[state.seats[0].hand[i]].name}</strong>!`, cardIdx: i } : { html: 'Click <strong>Draw Card</strong>.' };
   }
 
   function botPlayTurn() {
     if (state.phase === 'idle' || state.phase === 'done') { newGame(); return; }
-    if (state.phase === 'neigh') { resolveNeigh(state.seats[state.pending.seatIdx].stable.length >= 5); return; }
+    if (state.phase === 'neigh') {
+      const actor = state.seats[state.pending.seatIdx];
+      resolveNeigh(actor.stable.length >= 5 || state.pending.type === 'steal' || state.pending.type === 'poison');
+      return;
+    }
     if (state.turn !== 0) return;
-    const i = state.seats[0].hand.findIndex(c => c !== 'neigh');
+    const i = bestUnicornPlay(0);
     if (i >= 0) playCard(0, i);
     else drawTurn(0);
   }

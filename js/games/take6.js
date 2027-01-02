@@ -12,7 +12,7 @@ export const meta = {
   icon: '🐂',
   badge: 'Minimax-EV Row AI',
   sub: '2P–5P • Simultaneous play into 4 rows • Avoid taking the 6th card & bullheads!',
-  algo: 'Simultaneous-Move Bullhead-Risk & Row-Gap EV Solver',
+  algo: '64-Rollout Monte Carlo Simultaneous-Reveal Bullhead EV Solver',
   rules: 'Every player holds 10 numbered cards (1–104). Each turn, everyone simultaneously reveals 1 card. Cards are placed in ascending order onto the row whose last card is closest below it. If your card is the 6th card in a row, you take the other 5 cards as penalty bullheads (🐂)! If your card is lower than all 4 rows, you must pick a row to take and replace it with your card. Lowest bullhead total after 10 cards wins!'
 };
 
@@ -54,7 +54,7 @@ export const engine = (() => {
   }
 
   let state = {
-    playerCount: 4, seats: [], rows: [], phase: 'idle', pendingCard: null, lastReveal: [],
+    playerCount: 4, seats: [], rows: [], seen: [], phase: 'idle', pendingCard: null, lastReveal: [],
     status: 'Click New Game to play 6 Nimmt!', timer: null
   };
 
@@ -68,6 +68,7 @@ export const engine = (() => {
       score: 0
     }));
     state.rows = Array.from({ length: 4 }, () => [deck.pop()]);
+    state.seen = state.rows.map(r => r[0]);
     state.pendingCard = null;
     state.lastReveal = [];
     state.phase = 'play';
@@ -78,24 +79,54 @@ export const engine = (() => {
     animateDeal(state.playerCount, 2);
   }
 
-  function botPickCard(seatIdx) {
+  function evalCardsMC(seatIdx, trials = 64) {
     const s = state.seats[seatIdx];
-    let bestIdx = 0, bestCost = 1e9;
-    const minRowBulls = Math.min(...state.rows.map(rowBulls));
-    for (let i = 0; i < s.hand.length; i++) {
-      const c = s.hand[i];
-      const r = bestRowFor(c, state.rows);
-      let cost = 0;
-      if (r < 0) cost = minRowBulls * 2.5 + 3;
-      else {
-        const len = state.rows[r].length;
-        const gap = c - state.rows[r][len - 1];
-        if (len >= 5) cost = rowBulls(state.rows[r]) * 3 + 5;
-        else cost = (len * len * 0.45) + (gap * 0.12) - (len <= 2 ? 1.5 : 0);
+    const known = new Set([...state.seen, ...s.hand]);
+    const unseen = [];
+    for (let c = 1; c <= 104; c++) if (!known.has(c)) unseen.push(c);
+    const opps = state.playerCount - 1;
+    const evs = s.hand.map(() => 0);
+
+    for (let t = 0; t < trials; t++) {
+      // Sample `opps` distinct opponent plays from unseen pool
+      const oppCards = [];
+      for (let k = 0; k < opps && unseen.length > k; k++) {
+        const idx = Math.floor(Math.random() * unseen.length);
+        oppCards.push(unseen[idx]);
       }
-      if (cost < bestCost) { bestCost = cost; bestIdx = i; }
+      for (let hi = 0; hi < s.hand.length; hi++) {
+        const myCard = s.hand[hi];
+        const simRows = state.rows.map(r => r.slice());
+        const plays = [{ me: true, card: myCard }, ...oppCards.map(c => ({ me: false, card: c }))];
+        plays.sort((a, b) => a.card - b.card);
+        let myPen = 0;
+        for (const p of plays) {
+          const r = bestRowFor(p.card, simRows);
+          if (r < 0) {
+            let lowR = 0;
+            for (let k = 1; k < 4; k++) if (rowBulls(simRows[k]) < rowBulls(simRows[lowR])) lowR = k;
+            if (p.me) myPen += rowBulls(simRows[lowR]);
+            simRows[lowR] = [p.card];
+          } else if (simRows[r].length >= 5) {
+            if (p.me) myPen += rowBulls(simRows[r]);
+            simRows[r] = [p.card];
+          } else {
+            simRows[r].push(p.card);
+          }
+        }
+        evs[hi] += myPen;
+      }
     }
-    return bestIdx;
+    let bestIdx = 0;
+    for (let i = 0; i < evs.length; i++) {
+      evs[i] /= trials;
+      if (evs[i] < evs[bestIdx]) bestIdx = i;
+    }
+    return { bestIdx, bestEv: evs[bestIdx], evs };
+  }
+
+  function botPickCard(seatIdx) {
+    return evalCardsMC(seatIdx, 64).bestIdx;
   }
 
   function finishRoundCheck() {
@@ -115,6 +146,7 @@ export const engine = (() => {
 
   function resolvePlays(plays) {
     plays.sort((a, b) => a.card - b.card);
+    plays.forEach(p => { if (!state.seen.includes(p.card)) state.seen.push(p.card); });
     state.lastReveal = plays.map(p => ({ name: state.seats[p.seatIdx].name, card: p.card }));
     while (plays.length > 0) {
       const p = plays.shift();
@@ -177,12 +209,12 @@ export const engine = (() => {
   }
 
   function updateBrain() {
-    const minRow = state.rows.length ? Math.min(...state.rows.map(rowBulls)) : 0;
     const myScore = state.seats[0] ? state.seats[0].score : 0;
+    const mc = state.phase === 'play' && state.seats[0]?.hand.length ? evalCardsMC(0, 48) : null;
     setBrainMetrics(`
       <div class="grid grid-cols-2 gap-2">
         <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-rose-300">${myScore} 🐂</div><div class="text-[10px] text-slate-400">Your Penalty</div></div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-amber-300">${minRow} 🐂</div><div class="text-[10px] text-slate-400">Safest Row Cost</div></div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-emerald-300">${mc ? `${mc.bestEv.toFixed(2)} 🐂` : '—'}</div><div class="text-[10px] text-slate-400">Best MC Expected Pen.</div></div>
       </div>
     `);
   }
@@ -194,8 +226,8 @@ export const engine = (() => {
       return { html: `Take <strong>Row ${lowR + 1}</strong> (only ${rowBulls(state.rows[lowR])} 🐂 penalty).` };
     }
     if (state.phase !== 'play') return { html: 'Click <strong>New Game</strong>.' };
-    const bi = botPickCard(0);
-    return { html: `Play <strong>${state.seats[0].hand[bi]}</strong> — lowest expected bullhead risk.`, cardIdx: bi };
+    const { bestIdx, bestEv } = evalCardsMC(0, 64);
+    return { html: `Play <strong>${state.seats[0].hand[bestIdx]}</strong> — lowest 64-rollout MC risk (<strong>${bestEv.toFixed(2)} 🐂</strong> expected).`, cardIdx: bestIdx };
   }
 
   function botPlayTurn() {

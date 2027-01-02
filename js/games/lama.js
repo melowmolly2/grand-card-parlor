@@ -105,22 +105,53 @@ export const engine = (() => {
     nextTurn();
   }
 
+  function expectedDrawPenalty(seat) {
+    const curPen = handPenalty(seat.hand);
+    if (!state.deck.length) return curPen + 99;
+    const heldSet = new Set(seat.hand);
+    const minOppHand = Math.min(...state.seats.filter(o => o.idx !== seat.idx && !o.quit).map(o => o.hand.length), 6);
+    const endRisk = Math.min(0.85, 0.25 + (6 - minOppHand) * 0.12);
+    let sumNewPen = 0;
+    for (const c of state.deck) {
+      if (heldSet.has(c)) sumNewPen += curPen;
+      else if (canPlay(c, state.top)) sumNewPen += curPen + c * (endRisk * 0.45);
+      else sumNewPen += curPen + c * endRisk;
+    }
+    return sumNewPen / state.deck.length;
+  }
+
+  function bestPlayIndex(hand) {
+    let best = -1, bestScore = -1e9;
+    for (let i = 0; i < hand.length; i++) {
+      const c = hand[i];
+      if (!canPlay(c, state.top)) continue;
+      const copies = hand.filter(x => x === c).length;
+      // Prefer shedding unique high ranks (Llama=10, 6, 5...) to drop hand penalty immediately!
+      const sc = (copies === 1 ? c * 2.2 : c * 0.8) + (c === state.top ? 0.5 : 0);
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    }
+    return best;
+  }
+
   function runBot() {
     if (state.phase !== 'play' || state.turn === 0) return;
     const s = state.seats[state.turn];
-    const pi = s.hand.findIndex(c => canPlay(c, state.top));
+    const pi = bestPlayIndex(s.hand);
     if (pi >= 0) { play(s.idx, pi); return; }
-    const pen = handPenalty(s.hand);
-    if (pen <= 5 || !state.deck.length || (pen >= 10 && Math.random() < 0.35)) quit(s.idx);
+    const quitPen = handPenalty(s.hand);
+    const drawEv = expectedDrawPenalty(s);
+    if (quitPen <= drawEv - 0.8 || !state.deck.length) quit(s.idx);
     else draw(s.idx);
   }
 
   function updateBrain() {
     const me = state.seats[0];
+    const qPen = me ? handPenalty(me.hand) : 0;
+    const dEv = me && state.deck.length ? expectedDrawPenalty(me).toFixed(1) : '—';
     setBrainMetrics(`
       <div class="grid grid-cols-2 gap-2">
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-amber-300">${me ? handPenalty(me.hand) : 0} pts</div><div class="text-[10px] text-slate-400">Hand Penalty Now</div></div>
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-sky-300">${state.deck.length}</div><div class="text-[10px] text-slate-400">Deck Left</div></div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-amber-300">${qPen} pts</div><div class="text-[10px] text-slate-400">Quit Penalty Now</div></div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2 text-center"><div class="text-sm font-bold text-sky-300">${dEv} pts</div><div class="text-[10px] text-slate-400">Expected Draw EV</div></div>
       </div>
     `);
   }
@@ -128,17 +159,19 @@ export const engine = (() => {
   function getHint() {
     if (state.phase !== 'play') return { html: 'Click <strong>New Game</strong>.' };
     const me = state.seats[0];
-    const pi = me.hand.findIndex(c => canPlay(c, state.top));
-    if (pi >= 0) return { html: `Play <strong>${label(me.hand[pi])}</strong>!`, cardIdx: pi };
-    return { html: handPenalty(me.hand) <= 4 ? 'Low hand penalty — <strong>Quit</strong> safely!' : '<strong>Draw</strong> and fish for a playable card.' };
+    const pi = bestPlayIndex(me.hand);
+    if (pi >= 0) return { html: `Play <strong>${label(me.hand[pi])}</strong> to shed maximum unique-rank penalty!`, cardIdx: pi };
+    const q = handPenalty(me.hand), d = expectedDrawPenalty(me);
+    return { html: q <= d - 0.8 ? `<strong>Quit</strong> (${q} pts) beats Drawing (EV ${d.toFixed(1)} pts)!` : `<strong>Draw</strong> (EV ${d.toFixed(1)} pts vs Quit ${q} pts).` };
   }
 
   function botPlayTurn() {
     if (state.phase === 'idle' || state.phase === 'done') { newGame(); return; }
     if (state.turn !== 0) return;
-    const pi = state.seats[0].hand.findIndex(c => canPlay(c, state.top));
+    const me = state.seats[0];
+    const pi = bestPlayIndex(me.hand);
     if (pi >= 0) play(0, pi);
-    else if (handPenalty(state.seats[0].hand) <= 4) quit(0);
+    else if (handPenalty(me.hand) <= expectedDrawPenalty(me) - 0.8) quit(0);
     else draw(0);
   }
 

@@ -1,4 +1,4 @@
-// Grand Card Parlor — Modular ES Entry Point & 57-Game Registry
+// Grand Card Parlor — Modular ES Entry Point & 60-Game Registry
 // To add a new game: create js/games/<id>.js exporting { meta, engine }, import it below, and add it to GAME_ENTRIES.
 
 import { Sound } from './core/sound.js';
@@ -65,6 +65,9 @@ import * as cockroach from './games/cockroach.js';
 import * as scout from './games/scout.js';
 import * as lama from './games/lama.js';
 import * as unstableunicorns from './games/unstableunicorns.js';
+import * as tichu from './games/tichu.js';
+import * as hanabi from './games/hanabi.js';
+import * as wizard from './games/wizard.js';
 
 const GAME_ENTRIES = [
   // Casino & Poker
@@ -92,6 +95,7 @@ const GAME_ENTRIES = [
   { mod: bacay, cat: 'asian' },
   { mod: doudizhu, cat: 'asian' },
   { mod: koikoi, cat: 'asian' },
+  { mod: tichu, cat: 'asian' },
   // Trick-Taking & Strategy
   { mod: hearts, cat: 'trick' },
   { mod: spades, cat: 'trick' },
@@ -102,6 +106,7 @@ const GAME_ENTRIES = [
   { mod: belote, cat: 'trick' },
   { mod: skat, cat: 'trick' },
   { mod: pinochle, cat: 'trick' },
+  { mod: wizard, cat: 'trick' },
   // Shedding, Rummy & Bluffing
   { mod: gin, cat: 'shedding' },
   { mod: durak, cat: 'shedding' },
@@ -129,11 +134,13 @@ const GAME_ENTRIES = [
   { mod: cockroach, cat: 'party' },
   { mod: scout, cat: 'party' },
   { mod: lama, cat: 'party' },
-  { mod: unstableunicorns, cat: 'party' }
+  { mod: unstableunicorns, cat: 'party' },
+  { mod: hanabi, cat: 'party' }
 ];
 
 const CATEGORIES = [
-  { id: 'all', label: 'All (50)' },
+  { id: 'all', label: 'All (60)' },
+  { id: 'favs', label: '★ Favorites' },
   { id: 'party', label: 'Party & Modern' },
   { id: 'casino', label: 'Casino & Poker' },
   { id: 'asian', label: 'Vietnamese & Asian' },
@@ -144,8 +151,27 @@ const CATEGORIES = [
 
 const REGISTRY = Object.fromEntries(GAME_ENTRIES.map(e => [e.mod.meta.id, e.mod]));
 let activeCategory = 'all';
+let searchQuery = '';
+let favorites = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem('gcp_favs') || '[]');
+  if (Array.isArray(saved)) favorites = new Set(saved);
+} catch {}
 let brainVisible = true;
 let spectateTimer = null;
+
+function saveFavorites() {
+  try { localStorage.setItem('gcp_favs', JSON.stringify([...favorites])); } catch {}
+}
+
+function toggleFavorite(id) {
+  if (favorites.has(id)) favorites.delete(id);
+  else favorites.add(id);
+  saveFavorites();
+  Sound.click();
+  renderCategories();
+  renderTabs();
+}
 
 function stopSpectate() {
   if (spectateTimer) {
@@ -181,25 +207,42 @@ function startSpectate() {
 function renderCategories() {
   const bar = document.getElementById('cat-tabs');
   if (!bar) return;
-  bar.innerHTML = CATEGORIES.map(c => `
-    <button data-cat="${c.id}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition ${
-      activeCategory === c.id
-        ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50'
-        : 'text-slate-400 hover:text-slate-200 border border-transparent'
-    }">${c.label}</button>
-  `).join('');
+  bar.innerHTML = CATEGORIES.map(c => {
+    const lbl = c.id === 'favs' ? `★ Favorites${favorites.size ? ` (${favorites.size})` : ''}` : c.label;
+    return `
+      <button data-cat="${c.id}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition ${
+        activeCategory === c.id
+          ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50'
+          : 'text-slate-400 hover:text-slate-200 border border-transparent'
+      }">${lbl}</button>
+    `;
+  }).join('');
 }
 
 function renderTabs() {
   const nav = document.getElementById('game-tabs');
   if (!nav) return;
   const activeId = getActiveGameId();
-  const visible = activeCategory === 'all'
-    ? GAME_ENTRIES
-    : GAME_ENTRIES.filter(e => e.cat === activeCategory);
+  const q = searchQuery.trim().toLowerCase();
+  let visible = GAME_ENTRIES;
+  if (q) {
+    visible = GAME_ENTRIES.filter(({ mod: { meta }, cat }) =>
+      meta.name.toLowerCase().includes(q) || meta.id.toLowerCase().includes(q) || cat.toLowerCase().includes(q)
+    );
+  } else if (activeCategory === 'favs') {
+    visible = GAME_ENTRIES.filter(({ mod: { meta } }) => favorites.has(meta.id));
+  } else if (activeCategory !== 'all') {
+    visible = GAME_ENTRIES.filter(e => e.cat === activeCategory);
+  }
+
+  if (!visible.length) {
+    nav.innerHTML = `<span class="text-xs text-slate-400 italic py-1">${activeCategory === 'favs' && !q ? 'Click ☆ on any game tab to pin your favorites here!' : 'No games match your search.'}</span>`;
+    return;
+  }
 
   nav.innerHTML = visible.map(({ mod: { meta } }) => {
     const active = meta.id === activeId;
+    const isFav = favorites.has(meta.id);
     return `
       <button data-tab="${meta.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 border ${
         active
@@ -207,6 +250,7 @@ function renderTabs() {
           : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-800'
       }">
         <span>${meta.icon}</span><span>${meta.name}</span>
+        <span data-fav="${meta.id}" title="${isFav ? 'Unpin favorite' : 'Pin favorite'}" class="ml-0.5 text-[11px] leading-none ${isFav ? (active ? 'text-slate-950' : 'text-amber-400') : (active ? 'text-slate-950/50 hover:text-slate-950' : 'text-slate-600 hover:text-amber-300')}">${isFav ? '★' : '☆'}</span>
       </button>
     `;
   }).join('');
@@ -281,7 +325,21 @@ function bindEvents() {
     });
   }
 
+  const searchEl = document.getElementById('game-search');
+  if (searchEl) {
+    searchEl.addEventListener('input', (e) => {
+      searchQuery = e.target.value || '';
+      renderTabs();
+    });
+  }
+
   document.getElementById('game-tabs').addEventListener('click', (e) => {
+    const favBtn = e.target.closest('[data-fav]');
+    if (favBtn) {
+      e.stopPropagation();
+      toggleFavorite(favBtn.dataset.fav);
+      return;
+    }
     const btn = e.target.closest('[data-tab]');
     if (btn) switchGame(btn.dataset.tab);
   });

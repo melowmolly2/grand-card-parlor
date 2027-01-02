@@ -27,7 +27,7 @@ export const engine = (() => {
 
   let state = {
     playerCount: 4, seats: [], deck: [], turn: 0, phase: 'idle',
-    pending: null, status: 'Click New Game to play Coup.', timer: null
+    pending: null, pickAction: null, status: 'Click New Game to play Coup.', timer: null
   };
 
   function alive() { return state.seats.filter(s => s.inf.length > 0); }
@@ -71,7 +71,7 @@ export const engine = (() => {
       idx: i, name: i === 0 ? 'You' : `Bot ${i}`, coins: 2,
       inf: [deck.pop(), deck.pop()], lost: []
     }));
-    state.deck = deck; state.turn = 0; state.pending = null; state.phase = 'play';
+    state.deck = deck; state.turn = 0; state.pending = null; state.pickAction = null; state.phase = 'play';
     state.status = 'Your turn! Choose an action (you can bluff any role).';
     Sound.deal(); renderActiveGame(); animateDeal(state.playerCount, 2);
   }
@@ -126,23 +126,36 @@ export const engine = (() => {
     advanceTurn();
   }
 
-  function declareAction(seatIdx, act) {
+  function declareAction(seatIdx, act, explicitTgtIdx = null) {
     if (state.phase !== 'play' || state.turn !== seatIdx) return;
     const actor = state.seats[seatIdx];
     const rivals = alive().filter(s => s.idx !== seatIdx);
-    const tgt = rivals.sort((a, b) => b.inf.length - a.inf.length || b.coins - a.coins)[0];
+    const defaultTgt = [...rivals].sort((a, b) => b.inf.length - a.inf.length || b.coins - a.coins)[0];
 
     if (actor.coins >= 10 && act !== 'coup') {
       if (seatIdx === 0) { state.status = '10+ coins: You MUST launch a Coup!'; renderActiveGame(); }
       return;
     }
+    if (act === 'coup' && actor.coins < 7) return;
+    if (act === 'assassinate' && actor.coins < 3) return;
+
+    // Interactive rival target picker for human when >1 rival is alive
+    const needsTarget = act === 'steal' || act === 'assassinate' || act === 'coup';
+    if (seatIdx === 0 && needsTarget && explicitTgtIdx === null && rivals.length > 1) {
+      state.pickAction = act;
+      state.phase = 'pick-target';
+      state.status = `Choose which rival to target with ${act.toUpperCase()}:`;
+      Sound.click();
+      renderActiveGame();
+      return;
+    }
+    const tgt = explicitTgtIdx !== null ? state.seats[explicitTgtIdx] : defaultTgt;
+
     if (act === 'coup') {
-      if (actor.coins < 7) return;
       executeResolvedAction(actor, 'coup', tgt); return;
     }
     if (act === 'income') { executeResolvedAction(actor, 'income', null); return; }
     if (act === 'assassinate') {
-      if (actor.coins < 3) return;
       actor.coins -= 3; animateChipBet(seatIdx, 3);
     }
 
@@ -241,17 +254,36 @@ export const engine = (() => {
 
   function botPlayTurn() {
     if (state.phase === 'idle' || state.phase === 'done') { newGame(); return; }
+    if (state.phase === 'pick-target' && state.pickAction) {
+      const act = state.pickAction;
+      state.pickAction = null; state.phase = 'play';
+      const bestRival = alive().filter(s => s.idx !== 0).sort((a, b) => b.inf.length - a.inf.length || b.coins - a.coins)[0];
+      declareAction(0, act, bestRival ? bestRival.idx : null);
+      return;
+    }
     if (state.phase === 'respond') {
       respondUser(state.pending?.act === 'assassinate' && state.pending.tgtIdx === 0 ? 'block' : 'allow');
       return;
     }
-    if (state.turn === 0) declareAction(0, bestAction(0));
+    if (state.turn === 0) {
+      const act = bestAction(0);
+      const bestRival = alive().filter(s => s.idx !== 0).sort((a, b) => b.inf.length - a.inf.length || b.coins - a.coins)[0];
+      declareAction(0, act, bestRival ? bestRival.idx : null);
+    }
   }
 
   function onAction(act, idx) {
     if (act === 'cp-new') newGame();
     else if (act === 'cp-seats') newGame(idx);
-    else if (act.startsWith('cp-act-')) declareAction(0, act.replace('cp-act-', ''));
+    else if (act === 'cp-target' && state.phase === 'pick-target' && state.pickAction) {
+      const chosen = state.pickAction;
+      state.pickAction = null; state.phase = 'play';
+      declareAction(0, chosen, idx);
+    } else if (act === 'cp-cancel-target' && state.phase === 'pick-target') {
+      state.pickAction = null; state.phase = 'play';
+      state.status = 'Your turn! Choose an action.';
+      Sound.click(); renderActiveGame();
+    } else if (act.startsWith('cp-act-')) declareAction(0, act.replace('cp-act-', ''));
     else if (act === 'cp-challenge') respondUser('challenge');
     else if (act === 'cp-block') respondUser('block');
     else if (act === 'cp-allow') respondUser('allow');
@@ -283,6 +315,9 @@ export const engine = (() => {
           </div>
           <div class="flex flex-wrap justify-center gap-1.5">
             ${state.phase === 'idle' || state.phase === 'done' ? `<button data-action="cp-new" class="px-6 py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold">Start New Coup</button>`
+              : state.phase === 'pick-target' ? `
+                ${alive().filter(s => s.idx !== 0).map(r => `<button data-action="cp-target" data-idx="${r.idx}" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">🎯 ${r.name} (🪙${r.coins} · ❤️${r.inf.length})</button>`).join('')}
+                <button data-action="cp-cancel-target" class="px-3 py-2 rounded-xl bg-slate-700 text-white text-xs font-bold">Cancel</button>`
               : state.phase === 'respond' ? `
                 <button data-action="cp-challenge" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">🚨 Challenge Bluff</button>
                 ${state.pending?.act === 'assassinate' && state.pending.tgtIdx === 0 ? `<button data-action="cp-block" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">🛡️ Block (Contessa)</button>` : ''}

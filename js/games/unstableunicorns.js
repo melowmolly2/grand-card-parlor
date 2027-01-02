@@ -30,8 +30,8 @@ export const engine = (() => {
   };
 
   let state = {
-    playerCount: 4, seats: [], deck: [], turn: 0, phase: 'idle', // idle | play | neigh | done
-    pending: null, status: 'Click New Game to play Unstable Unicorns!', timer: null
+    playerCount: 4, seats: [], deck: [], turn: 0, phase: 'idle', // idle | play | pick-target | neigh | done
+    pending: null, pickCard: null, status: 'Click New Game to play Unstable Unicorns!', timer: null
   };
 
   function newGame(n = state.playerCount) {
@@ -47,7 +47,7 @@ export const engine = (() => {
       stable: ['baby'], hand: deck.splice(0, 5)
     }));
     state.deck = deck;
-    state.turn = 0; state.pending = null; state.phase = 'play';
+    state.turn = 0; state.pending = null; state.pickCard = null; state.phase = 'play';
     state.status = 'Your turn! Play a Unicorn to grow your stable (goal: 7) or play Magic!';
     Sound.deal();
     pushLog(`Unstable Unicorns (${state.playerCount}P) dealt — first to 7 Unicorns wins!`);
@@ -68,27 +68,28 @@ export const engine = (() => {
     return false;
   }
 
-  function resolveCard(seatIdx, type) {
+  function resolveCard(seatIdx, type, targetIdx = null) {
     const s = state.seats[seatIdx];
     const info = CARDS[type];
-    const rivals = state.seats.filter(x => x.idx !== seatIdx && x.stable.length > 0).sort((a, b) => b.stable.length - a.stable.length);
+    const rivals = state.seats.filter(x => x.idx !== seatIdx && (type === 'swap' || x.stable.length > 0)).sort((a, b) => b.stable.length - a.stable.length);
+    const chosen = targetIdx !== null ? state.seats[targetIdx] : rivals[0];
     if (info.type === 'unicorn') {
       s.stable.push(type);
       pushLog(`${info.icon} ${s.name} added ${info.name} to their stable (${s.stable.length}/7)!`);
-    } else if (type === 'poison' && rivals.length) {
-      rivals[0].stable.pop();
-      pushLog(`☠️ ${s.name} destroyed 1 Unicorn in ${rivals[0].name}'s stable!`);
-    } else if (type === 'steal' && rivals.length) {
-      const got = rivals[0].stable.pop();
+    } else if (type === 'poison' && chosen && chosen.stable.length) {
+      chosen.stable.pop();
+      pushLog(`☠️ ${s.name} destroyed 1 Unicorn in ${chosen.name}'s stable!`);
+    } else if (type === 'steal' && chosen && chosen.stable.length) {
+      const got = chosen.stable.pop();
       s.stable.push(got);
-      pushLog(`🤠 ${s.name} stole a Unicorn from ${rivals[0].name} (${s.stable.length}/7)!`);
+      pushLog(`🤠 ${s.name} stole a Unicorn from ${chosen.name} (${s.stable.length}/7)!`);
     } else if (type === 'luck') {
       if (state.deck.length) s.hand.push(state.deck.pop());
       if (state.deck.length) s.hand.push(state.deck.pop());
       pushLog(`🍀 ${s.name} played Change of Luck and drew 2 cards!`);
-    } else if (type === 'swap' && rivals.length) {
-      const tmp = s.hand; s.hand = rivals[0].hand; rivals[0].hand = tmp;
-      pushLog(`🔁 ${s.name} swapped hands with ${rivals[0].name}!`);
+    } else if (type === 'swap' && chosen) {
+      const tmp = s.hand; s.hand = chosen.hand; chosen.hand = tmp;
+      pushLog(`🔁 ${s.name} swapped hands with ${chosen.name}!`);
     }
     Sound.card();
     if (checkWin()) return;
@@ -99,17 +100,33 @@ export const engine = (() => {
     if (state.turn !== 0) state.timer = setTimeout(runBot, 640);
   }
 
-  function playCard(seatIdx, handIdx) {
+  function playCard(seatIdx, handIdx, targetIdx = null) {
     if (state.phase !== 'play' || state.turn !== seatIdx) return;
     const s = state.seats[seatIdx];
     const type = s.hand[handIdx];
     if (!type || type === 'neigh') return;
+
+    // Interactive rival target picker for human on targeted Magic cards
+    const isTargeted = type === 'poison' || type === 'steal' || type === 'swap';
+    if (seatIdx === 0 && isTargeted && targetIdx === null) {
+      const eligible = state.seats.filter(x => x.idx !== 0 && (type === 'swap' || x.stable.length > 0));
+      if (eligible.length > 1) {
+        state.pickCard = { handIdx, type };
+        state.phase = 'pick-target';
+        state.status = `Choose which rival to target with ${CARDS[type].icon} ${CARDS[type].name}:`;
+        Sound.click();
+        renderActiveGame();
+        return;
+      }
+      if (eligible.length === 1) targetIdx = eligible[0].idx;
+    }
+
     s.hand.splice(handIdx, 1);
     animateCardFlight(seatIdx, CARDS[type].icon, CARDS[type].type === 'magic');
 
     // Interactive Neigh window for human when a bot plays!
     if (seatIdx !== 0 && state.seats[0].hand.includes('neigh')) {
-      state.pending = { seatIdx, type };
+      state.pending = { seatIdx, type, targetIdx };
       state.phase = 'neigh';
       state.status = `🐴 ${s.name} played ${CARDS[type].icon} ${CARDS[type].name}! Play Neigh! or Allow?`;
       renderActiveGame();
@@ -132,12 +149,12 @@ export const engine = (() => {
         return;
       }
     }
-    resolveCard(seatIdx, type);
+    resolveCard(seatIdx, type, targetIdx);
   }
 
   function resolveNeigh(doNeigh) {
     if (state.phase !== 'neigh' || !state.pending) return;
-    const { seatIdx, type } = state.pending;
+    const { seatIdx, type, targetIdx } = state.pending;
     state.pending = null;
     state.phase = 'play';
     if (doNeigh) {
@@ -151,7 +168,7 @@ export const engine = (() => {
       if (state.turn !== 0) state.timer = setTimeout(runBot, 640);
       return;
     }
-    resolveCard(seatIdx, type);
+    resolveCard(seatIdx, type, targetIdx);
   }
 
   function drawTurn(seatIdx) {
@@ -215,6 +232,13 @@ export const engine = (() => {
 
   function botPlayTurn() {
     if (state.phase === 'idle' || state.phase === 'done') { newGame(); return; }
+    if (state.phase === 'pick-target' && state.pickCard) {
+      const { handIdx, type } = state.pickCard;
+      state.pickCard = null; state.phase = 'play';
+      const top = state.seats.filter(x => x.idx !== 0 && (type === 'swap' || x.stable.length > 0)).sort((a, b) => b.stable.length - a.stable.length)[0];
+      playCard(0, handIdx, top ? top.idx : null);
+      return;
+    }
     if (state.phase === 'neigh') {
       const actor = state.seats[state.pending.seatIdx];
       resolveNeigh(actor.stable.length >= 5 || state.pending.type === 'steal' || state.pending.type === 'poison');
@@ -222,14 +246,25 @@ export const engine = (() => {
     }
     if (state.turn !== 0) return;
     const i = bestUnicornPlay(0);
-    if (i >= 0) playCard(0, i);
-    else drawTurn(0);
+    if (i >= 0) {
+      const t = state.seats[0].hand[i];
+      const top = state.seats.filter(x => x.idx !== 0 && (t === 'swap' || x.stable.length > 0)).sort((a, b) => b.stable.length - a.stable.length)[0];
+      playCard(0, i, top ? top.idx : null);
+    } else drawTurn(0);
   }
 
   function onAction(a, idx) {
     if (a === 'uu-new') newGame();
     else if (a === 'uu-seats') newGame(idx);
-    else if (a === 'uu-play') playCard(0, Number(idx));
+    else if (a === 'uu-target' && state.phase === 'pick-target' && state.pickCard) {
+      const { handIdx } = state.pickCard;
+      state.pickCard = null; state.phase = 'play';
+      playCard(0, handIdx, Number(idx));
+    } else if (a === 'uu-cancel-target' && state.phase === 'pick-target') {
+      state.pickCard = null; state.phase = 'play';
+      state.status = 'Your turn! Play 1 card or Draw.';
+      Sound.click(); renderActiveGame();
+    } else if (a === 'uu-play') playCard(0, Number(idx));
     else if (a === 'uu-draw') drawTurn(0);
     else if (a === 'uu-neigh') resolveNeigh(true);
     else if (a === 'uu-allow') resolveNeigh(false);
@@ -247,7 +282,15 @@ export const engine = (() => {
         </div>
         ${renderOvalTable({
           seats: bots.map(b => ({ seatIdx: b.idx, name: b.name, sub: `🦄 ${b.stable.length}/7 · ${b.hand.length}c`, active: state.phase === 'play' && state.turn === b.idx })),
-          centerHtml: state.phase === 'neigh' && state.pending ? `
+          centerHtml: state.phase === 'pick-target' && state.pickCard ? `
+            <div class="flex flex-col items-center gap-2">
+              <div class="text-xs font-bold text-amber-200">Target for ${CARDS[state.pickCard.type].icon} ${CARDS[state.pickCard.type].name}:</div>
+              <div class="flex flex-wrap justify-center gap-1.5">
+                ${state.seats.filter(x => x.idx !== 0 && (state.pickCard.type === 'swap' || x.stable.length > 0)).map(r => `<button data-action="uu-target" data-idx="${r.idx}" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">🎯 ${r.name} (🦄${r.stable.length} · ${r.hand.length}c)</button>`).join('')}
+                <button data-action="uu-cancel-target" class="px-2.5 py-1.5 rounded-xl bg-slate-700 text-white text-xs font-bold">Cancel</button>
+              </div>
+            </div>
+          ` : state.phase === 'neigh' && state.pending ? `
             <div class="flex flex-col items-center gap-2">
               <div class="text-xs font-bold text-amber-200">${state.seats[state.pending.seatIdx].name} plays ${CARDS[state.pending.type].icon} ${CARDS[state.pending.type].name}!</div>
               <div class="flex gap-2">

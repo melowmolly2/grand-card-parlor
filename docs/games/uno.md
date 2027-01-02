@@ -8,7 +8,7 @@
 
 ## Rules & Objective
 
-2 to 8 players match the top discard by Color or Symbol/Number, or play a Wild / Wild +4. Action cards: Skip (next loses turn), Reverse (flips direction), +2 (next draws 2 & skipped), Wild +4 (choose color, next draws 4). First player to 0 cards wins!
+2 to 8 players match the top discard by Color or Symbol/Number, or play a Wild / Wild +4. Action cards: Skip (next loses turn), Reverse (flips direction), +2 (next draws 2 & skipped), Wild +4 (choose color, next draws 4). First player to 0 cards wins — or enable the "Play for 2nd/3rd" house-rule toggle to keep playing until only 1 player remains!
 
 ### Table Features
 - Configurable table size (2,3,4,6,8 players)
@@ -20,7 +20,7 @@
 - **Combo Decomposition & Tempo Control**: Enumerates all legal multi-card structures (pairs, triples, straights, full houses, bombs) and scores each play by hand-shedding tempo, control retention, and high-card conservation.
 
 ### Core Engine & Solver Functions
-`makeUnoDeck()` · `renderUnoCard()` · `canPlay()` · `drawOne()` · `bestColorFor()` · `bestBotChoice()` · `finishPlay()` · `playIdx()`
+`activeSeats()` · `stepActive()` · `makeUnoDeck()` · `renderUnoCard()` · `canPlay()` · `drawOne()` · `bestColorFor()` · `bestBotChoice()`
 
 ## Using the Solver Tools
 
